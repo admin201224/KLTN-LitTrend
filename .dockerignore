@@ -1,0 +1,10 @@
+.venv
+__pycache__
+.git
+.env
+data/qdrant_storage
+_bmad
+_bmad-output
+tests
+docs
+# No uv.lock or pyproject.toml here - we need them

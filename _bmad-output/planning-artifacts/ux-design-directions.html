@@ -1,0 +1,739 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LitTrend AI - UX Design Directions</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --color-bg-primary: #0d0f14;
+            --color-bg-secondary: #13151c;
+            --color-bg-tertiary: #1a1d27;
+            --color-accent-cyan: #00d4ff;
+            --color-accent-purple: #8b5cf6;
+            --color-text-primary: #f1f5f9;
+            --color-text-secondary: #94a3b8;
+            --color-success: #10b981;
+            --color-warning: #f59e0b;
+            --color-error: #ef4444;
+            --glass-bg: rgba(255,255,255,0.04);
+            --glass-border: rgba(255,255,255,0.10);
+            --font-ui: 'Inter', sans-serif;
+            --font-mono: 'JetBrains Mono', monospace;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            background: var(--color-bg-primary);
+            color: var(--color-text-primary);
+            font-family: var(--font-ui);
+            min-height: 100vh;
+        }
+
+        /* ─── TOP NAV ─────────────────────────────────── */
+        .top-bar {
+            background: var(--color-bg-secondary);
+            border-bottom: 1px solid var(--glass-border);
+            padding: 0 2rem;
+            position: sticky;
+            top: 0;
+            z-index: 1000;
+            display: flex;
+            align-items: center;
+            gap: 2rem;
+        }
+        .top-bar .logo {
+            font-size: 1.1rem;
+            font-weight: 800;
+            padding: 1rem 0;
+            background: linear-gradient(135deg, #00d4ff, #8b5cf6);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            white-space: nowrap;
+        }
+        .tabs { display: flex; gap: 0; }
+        .tab-btn {
+            background: none;
+            border: none;
+            border-bottom: 3px solid transparent;
+            color: var(--color-text-secondary);
+            padding: 1.1rem 1.5rem;
+            font-weight: 600;
+            font-size: 0.9rem;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-family: var(--font-ui);
+            white-space: nowrap;
+        }
+        .tab-btn:hover { color: var(--color-text-primary); }
+        .tab-btn.active { color: var(--color-accent-cyan); border-bottom-color: var(--color-accent-cyan); }
+        .top-bar-note {
+            margin-left: auto;
+            font-size: 0.75rem;
+            color: var(--color-text-secondary);
+            padding: 0.4rem 0.8rem;
+            border: 1px solid var(--glass-border);
+            border-radius: 6px;
+        }
+
+        /* ─── TAB CONTENT ──────────────────────────────── */
+        .tab-content { display: none; animation: fadeIn 0.3s ease; }
+        .tab-content.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* ─── COMMON COMPONENTS ─────────────────────────── */
+        .glass-card {
+            background: var(--glass-bg);
+            border: 1px solid var(--glass-border);
+            backdrop-filter: blur(12px);
+            border-radius: 12px;
+            padding: 1.5rem;
+            transition: border-color 0.2s;
+        }
+        .glass-card:hover { border-color: rgba(0,212,255,0.25); }
+        .card-title { font-size: 0.95rem; font-weight: 600; color: var(--color-text-secondary); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 1rem; }
+        .btn-gradient {
+            background: linear-gradient(135deg, #00d4ff, #8b5cf6);
+            border: none; color: white;
+            padding: 0.75rem 1.75rem;
+            border-radius: 8px; font-weight: 700;
+            cursor: pointer; transition: filter 0.2s, transform 0.1s;
+            font-family: var(--font-ui); font-size: 0.95rem;
+        }
+        .btn-gradient:hover { filter: brightness(1.15); transform: translateY(-1px); }
+        .btn-secondary {
+            background: none; border: 1px solid var(--glass-border);
+            color: var(--color-text-secondary); padding: 0.6rem 1.2rem;
+            border-radius: 8px; font-weight: 600; cursor: pointer;
+            transition: all 0.2s; font-family: var(--font-ui); font-size: 0.85rem;
+        }
+        .btn-secondary:hover { border-color: var(--color-accent-cyan); color: var(--color-accent-cyan); }
+        .badge {
+            display: inline-flex; align-items: center; gap: 0.35rem;
+            padding: 0.3rem 0.7rem; border-radius: 20px;
+            font-size: 0.75rem; font-weight: 600; border: 1px solid;
+        }
+        .badge-success { background: rgba(16,185,129,0.12); color: var(--color-success); border-color: rgba(16,185,129,0.4); }
+        .badge-cyan { background: rgba(0,212,255,0.1); color: var(--color-accent-cyan); border-color: rgba(0,212,255,0.4); }
+        .badge-purple { background: rgba(139,92,246,0.12); color: var(--color-accent-purple); border-color: rgba(139,92,246,0.4); }
+        .badge-warning { background: rgba(245,158,11,0.12); color: var(--color-warning); border-color: rgba(245,158,11,0.4); }
+        .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; animation: pulse 2s infinite; }
+        .dot-green { background: var(--color-success); box-shadow: 0 0 6px var(--color-success); }
+        @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.5; } }
+        .log-stream {
+            font-family: var(--font-mono);
+            font-size: 0.8rem;
+            line-height: 1.6;
+            background: rgba(0,0,0,0.3);
+            border: 1px solid var(--glass-border);
+            border-radius: 8px;
+            padding: 1rem;
+            overflow-y: auto;
+        }
+        .log-entry { margin-bottom: 2px; }
+        .ts { color: #475569; }
+        .agent-scraper { color: #3b82f6; font-weight: 600; }
+        .agent-analyzer { color: #00d4ff; font-weight: 600; }
+        .agent-forecaster { color: #8b5cf6; font-weight: 600; }
+        .log-msg { color: #cbd5e1; }
+        table { width: 100%; border-collapse: collapse; }
+        th { text-align: left; padding: 0.75rem 1rem; color: var(--color-text-secondary); font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; border-bottom: 1px solid var(--glass-border); font-weight: 600; }
+        td { padding: 0.85rem 1rem; border-bottom: 1px solid rgba(255,255,255,0.04); font-size: 0.9rem; }
+        tr:last-child td { border-bottom: none; }
+        tr:hover td { background: rgba(255,255,255,0.02); }
+        .score-high { color: var(--color-success); font-weight: 700; }
+        .score-med { color: var(--color-warning); font-weight: 700; }
+        .rank-num { font-weight: 800; color: var(--color-accent-cyan); font-size: 1.1rem; }
+
+        /* ─────────────────────────────────────────────── */
+        /* DIRECTION A — COMMAND CENTER                     */
+        /* ─────────────────────────────────────────────── */
+        #direction-a { padding: 1.5rem; }
+        .dir-a-header {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 1rem 1.5rem; margin-bottom: 1.5rem;
+            background: var(--glass-bg); border: 1px solid var(--glass-border);
+            border-radius: 12px;
+        }
+        .dir-a-header h1 { font-size: 1.4rem; font-weight: 800; }
+        .dir-a-header h1 span { background: linear-gradient(135deg, #00d4ff, #8b5cf6); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+        .dir-a-header p { color: var(--color-text-secondary); font-size: 0.85rem; margin-top: 0.25rem; }
+        .dir-a-body { display: grid; grid-template-columns: 1fr 320px; gap: 1.5rem; }
+        .dir-a-main { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; }
+        .dir-a-main .glass-card.full { grid-column: span 2; }
+        .dir-a-sidebar { display: flex; flex-direction: column; gap: 1.25rem; }
+
+        /* ─────────────────────────────────────────────── */
+        /* DIRECTION B — EDITORIAL FLOW                     */
+        /* ─────────────────────────────────────────────── */
+        #direction-b { }
+        .dir-b-nav {
+            background: rgba(13,15,20,0.85);
+            backdrop-filter: blur(16px);
+            border-bottom: 1px solid var(--glass-border);
+            padding: 0 2.5rem;
+            display: flex; align-items: center; gap: 2rem;
+        }
+        .dir-b-nav .logo { font-size: 1.1rem; font-weight: 800; padding: 1rem 0; background: linear-gradient(135deg,#00d4ff,#8b5cf6); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+        .dir-b-hero {
+            min-height: 400px;
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            text-align: center;
+            padding: 4rem 2rem;
+            background: radial-gradient(circle at 50% 60%, rgba(139,92,246,0.1) 0%, transparent 65%),
+                        radial-gradient(circle at 50% 40%, rgba(0,212,255,0.06) 0%, transparent 60%);
+        }
+        .dir-b-hero h1 {
+            font-size: 3.5rem; font-weight: 800; margin-bottom: 1rem;
+            background: linear-gradient(135deg, #f1f5f9 30%, #00d4ff);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+            line-height: 1.1;
+        }
+        .dir-b-hero p { color: var(--color-text-secondary); font-size: 1.15rem; margin-bottom: 2.5rem; max-width: 520px; }
+        .hero-input-wrap { width: 100%; max-width: 640px; margin-bottom: 1.25rem; position: relative; }
+        .hero-input {
+            width: 100%; padding: 1.1rem 1.5rem;
+            background: var(--color-bg-tertiary);
+            border: 1px solid var(--glass-border); border-radius: 12px;
+            color: white; font-size: 1rem; outline: none;
+            transition: border-color 0.2s, box-shadow 0.2s;
+            font-family: var(--font-ui);
+        }
+        .hero-input:focus { border-color: var(--color-accent-cyan); box-shadow: 0 0 0 3px rgba(0,212,255,0.12); }
+        .hero-input::placeholder { color: #475569; }
+        .dir-b-body { max-width: 900px; margin: 0 auto; padding: 2.5rem 2rem; }
+        .analysis-pipeline {
+            background: var(--glass-bg); border: 1px solid rgba(139,92,246,0.35);
+            border-radius: 12px; padding: 2rem; margin-bottom: 1.5rem;
+        }
+        .pipeline-header { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1.5rem; }
+        .progress-bar-wrap { background: rgba(255,255,255,0.05); border-radius: 99px; height: 6px; overflow: hidden; margin: 1.5rem 0; }
+        .progress-bar-fill { height: 100%; background: linear-gradient(90deg, #00d4ff, #8b5cf6); border-radius: 99px; width: 68%; transition: width 0.5s ease; }
+        .pipeline-stages { display: flex; justify-content: space-between; gap: 1rem; }
+        .stage { text-align: center; font-size: 0.8rem; }
+        .stage-icon { font-size: 1.2rem; margin-bottom: 0.25rem; }
+        .stage-label { font-weight: 600; }
+        .stage-status { font-size: 0.7rem; margin-top: 0.2rem; }
+        .stage-done .stage-label { color: var(--color-success); }
+        .stage-active .stage-label { color: var(--color-accent-cyan); }
+        .stage-wait .stage-label { color: var(--color-text-secondary); }
+
+        /* ─────────────────────────────────────────────── */
+        /* DIRECTION C — SPLIT INTELLIGENCE                */
+        /* ─────────────────────────────────────────────── */
+        #direction-c { padding: 1.5rem; }
+        .split-header {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 1rem 1.5rem; margin-bottom: 1.5rem;
+            background: var(--glass-bg); border: 1px solid var(--glass-border); border-radius: 12px;
+        }
+        .split-header h1 { font-size: 1.3rem; font-weight: 800; }
+        .split-header h1 span { background: linear-gradient(135deg,#00d4ff,#8b5cf6); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+        .split-layout { display: grid; grid-template-columns: 1fr 2px 380px; height: 680px; border: 1px solid var(--glass-border); border-radius: 16px; overflow: hidden; }
+        .split-left { overflow-y: auto; padding: 1.75rem; background: var(--color-bg-secondary); display: flex; flex-direction: column; gap: 1.25rem; }
+        .split-divider { background: linear-gradient(180deg, transparent, #00d4ff 20%, #8b5cf6 80%, transparent); box-shadow: 0 0 20px rgba(0,212,255,0.3); }
+        .split-right { overflow-y: auto; padding: 1.5rem; background: var(--color-bg-secondary); display: flex; flex-direction: column; gap: 1rem; }
+        .agent-card {
+            background: var(--glass-bg); border: 1px solid; border-radius: 10px; padding: 1.25rem;
+        }
+        .agent-card-header { display: flex; align-items: center; gap: 0.6rem; margin-bottom: 0.75rem; font-size: 0.8rem; font-weight: 700; }
+        .agent-avatar { width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 0.75rem; font-weight: 800; }
+        .agent-card p { color: var(--color-text-secondary); font-size: 0.85rem; line-height: 1.6; }
+
+        /* ─── FOOTER / EVAL GUIDE ───────────────────────── */
+        .eval-guide {
+            padding: 3rem 2rem;
+            border-top: 1px solid var(--glass-border);
+            background: var(--color-bg-secondary);
+        }
+        .eval-guide-inner { max-width: 900px; margin: 0 auto; }
+        .eval-guide h2 { font-size: 1.4rem; margin-bottom: 2rem; color: var(--color-text-primary); }
+        .eval-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem; margin-bottom: 3rem; }
+        .eval-card { background: var(--glass-bg); border: 1px solid var(--glass-border); border-radius: 12px; padding: 1.5rem; }
+        .eval-card h3 { font-size: 1rem; margin-bottom: 0.75rem; }
+        .eval-card p { color: var(--color-text-secondary); font-size: 0.85rem; line-height: 1.6; }
+        .eval-card ul { color: var(--color-text-secondary); font-size: 0.85rem; line-height: 1.8; padding-left: 1.2rem; }
+        .eval-card .dir-label { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 0.5rem; font-weight: 700; }
+        footer { text-align: center; padding: 2rem; color: #475569; font-size: 0.8rem; border-top: 1px solid var(--glass-border); }
+    </style>
+</head>
+<body>
+
+<!-- ══════════════════════════════════════════════════════ -->
+<!--  GLOBAL TAB NAV                                        -->
+<!-- ══════════════════════════════════════════════════════ -->
+<div class="top-bar">
+    <div class="logo">LitTrend AI — UX Directions</div>
+    <div class="tabs">
+        <button id="btn-a" class="tab-btn active" onclick="showTab('a')">⊞ Direction A: Command Center</button>
+        <button id="btn-b" class="tab-btn" onclick="showTab('b')">▽ Direction B: Editorial Flow</button>
+        <button id="btn-c" class="tab-btn" onclick="showTab('c')">⫿ Direction C: Split Intelligence</button>
+        <button id="btn-eval" class="tab-btn" onclick="showTab('eval')">📋 Evaluation Guide</button>
+    </div>
+    <div class="top-bar-note">For: Linh — KLTN Thesis</div>
+</div>
+
+
+<!-- ══════════════════════════════════════════════════════ -->
+<!--  DIRECTION A — COMMAND CENTER                          -->
+<!-- ══════════════════════════════════════════════════════ -->
+<div id="direction-a" class="tab-content active">
+    <div class="dir-a-header">
+        <div>
+            <h1>LitTrend <span>AI</span> — Command Center</h1>
+            <p>Analyzing: <strong style="color:white">The Shadow Monarch</strong> · RoyalRoad · Last run: 09:58</p>
+        </div>
+        <div style="display:flex;gap:1rem;align-items:center">
+            <span class="badge badge-success"><span class="dot dot-green"></span>Qdrant: Connected (0.1ms)</span>
+            <button class="btn-secondary">New Analysis</button>
+            <button class="btn-gradient">Export PDF</button>
+        </div>
+    </div>
+
+    <div class="dir-a-body">
+        <!-- Main grid -->
+        <div class="dir-a-main">
+            <div class="glass-card">
+                <div class="card-title">Sentiment Radar</div>
+                <div style="height:220px"><canvas id="radarA"></canvas></div>
+            </div>
+            <div class="glass-card">
+                <div class="card-title">Market Forecast — 6 Month Projection</div>
+                <div style="height:220px"><canvas id="forecastA"></canvas></div>
+            </div>
+            <div class="glass-card">
+                <div class="card-title">Genre Trend Timeline</div>
+                <div style="height:220px"><canvas id="genreA"></canvas></div>
+            </div>
+            <div class="glass-card">
+                <div class="card-title">YoY Growth Velocity</div>
+                <div style="height:220px"><canvas id="yoyA"></canvas></div>
+            </div>
+            <div class="glass-card full">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem">
+                    <div class="card-title" style="margin:0">IP Commercialization Leaderboard</div>
+                    <span class="badge badge-cyan">Top 5 novels ranked by AI</span>
+                </div>
+                <table>
+                    <thead><tr><th>#</th><th>Novel Title</th><th>Genre</th><th>Engagement Score</th><th>IP Multiplier</th><th>Recommendation</th></tr></thead>
+                    <tbody>
+                        <tr><td class="rank-num">1</td><td><strong>The Shadow Monarch</strong></td><td>Cultivation / Fantasy</td><td class="score-high">98.2%</td><td class="score-high">14.5x</td><td><span class="badge badge-success">BUY NOW</span></td></tr>
+                        <tr><td class="rank-num">2</td><td><strong>Neon Dreams Protocol</strong></td><td>Progression Cyberpunk</td><td class="score-high">82.5%</td><td class="score-high">8.2x</td><td><span class="badge badge-cyan">MONITOR</span></td></tr>
+                        <tr><td class="rank-num">3</td><td><strong>Abyssal Sovereign</strong></td><td>Dark Fantasy</td><td class="score-med">74.1%</td><td class="score-med">6.9x</td><td><span class="badge badge-cyan">MONITOR</span></td></tr>
+                        <tr><td class="rank-num">4</td><td><strong>The Mechanical God</strong></td><td>LitRPG / Sci-Fi</td><td class="score-med">68.3%</td><td>4.1x</td><td><span class="badge badge-warning">WAIT</span></td></tr>
+                        <tr><td class="rank-num">5</td><td><strong>Hollow Ascension</strong></td><td>Xianxia</td><td style="color:#94a3b8">51.7%</td><td>2.3x</td><td><span class="badge">SKIP</span></td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Sidebar -->
+        <div class="dir-a-sidebar">
+            <div class="glass-card" style="flex:1">
+                <div class="card-title">Agent Activity Log</div>
+                <div class="log-stream" style="height:380px;margin-bottom:1rem">
+                    <div class="log-entry"><span class="ts">[09:58:02]</span> <span class="agent-scraper">[SCRAPER]</span> <span class="log-msg">Initiating RoyalRoad RSS sweep...</span></div>
+                    <div class="log-entry"><span class="ts">[09:58:04]</span> <span class="agent-scraper">[SCRAPER]</span> <span class="log-msg">1,240 novel metadata points cached.</span></div>
+                    <div class="log-entry"><span class="ts">[09:58:07]</span> <span class="agent-analyzer">[ANALYZER]</span> <span class="log-msg">Vectorizing Chapters 1–10 via Qdrant...</span></div>
+                    <div class="log-entry"><span class="ts">[09:58:11]</span> <span class="agent-analyzer">[ANALYZER]</span> <span class="log-msg">Plot motif: "Second Chance" detected (Tier 1).</span></div>
+                    <div class="log-entry"><span class="ts">[09:58:15]</span> <span class="agent-forecaster">[FORECASTER]</span> <span class="log-msg">Running market simulation (10k iterations)...</span></div>
+                    <div class="log-entry"><span class="ts">[09:58:19]</span> <span class="agent-analyzer">[ANALYZER]</span> <span class="log-msg">⚠ Cross-check: Forecaster optimism score too high. Requesting rerun.</span></div>
+                    <div class="log-entry"><span class="ts">[09:58:22]</span> <span class="agent-forecaster">[FORECASTER]</span> <span class="log-msg">Acknowledged. Adjusting for genre saturation index.</span></div>
+                    <div class="log-entry"><span class="ts">[09:58:26]</span> <span class="agent-forecaster">[FORECASTER]</span> <span class="log-msg">✓ Final IP Multiplier: 14.5x (confidence: 91%).</span></div>
+                    <div class="log-entry"><span class="ts">[09:58:29]</span> <span class="agent-scraper">[SCRAPER]</span> <span class="log-msg">Pulling Discord & Reddit community sentiment data...</span></div>
+                    <div class="log-entry"><span class="ts">[09:58:33]</span> <span class="agent-analyzer">[ANALYZER]</span> <span class="log-msg">Sentiment radar generated: Excitement=85, Satisfaction=72.</span></div>
+                    <div class="log-entry"><span class="ts">[09:58:35]</span> <span class="agent-forecaster">[FORECASTER]</span> <span class="log-msg">✓ Analysis complete. Report ready for export.</span></div>
+                </div>
+                <div style="display:flex;justify-content:space-between;font-size:0.78rem;color:var(--color-text-secondary)">
+                    <span>Tokens used: <span style="color:white">4,512 / 8k</span></span>
+                    <span>Model: <span style="color:white">Claude 3.5 Sonnet</span></span>
+                </div>
+            </div>
+            <div class="glass-card">
+                <div class="card-title">System Status</div>
+                <div style="display:flex;flex-direction:column;gap:0.6rem;font-size:0.85rem">
+                    <div style="display:flex;justify-content:space-between"><span style="color:var(--color-text-secondary)">Qdrant Vector DB</span><span class="badge badge-success">● Online</span></div>
+                    <div style="display:flex;justify-content:space-between"><span style="color:var(--color-text-secondary)">LangGraph Engine</span><span class="badge badge-success">● Active</span></div>
+                    <div style="display:flex;justify-content:space-between"><span style="color:var(--color-text-secondary)">LangSmith Tracing</span><span class="badge badge-cyan">● Logging</span></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+<!-- ══════════════════════════════════════════════════════ -->
+<!--  DIRECTION B — EDITORIAL FLOW                          -->
+<!-- ══════════════════════════════════════════════════════ -->
+<div id="direction-b" class="tab-content">
+    <div class="dir-b-nav">
+        <div class="logo">LitTrend AI</div>
+        <span class="badge badge-success"><span class="dot dot-green"></span>Qdrant: Connected</span>
+    </div>
+
+    <div class="dir-b-hero">
+        <h1>Your AI Editorial<br>Intelligence Team</h1>
+        <p>Drop any web fiction URL. Our multi-agent system reads, debates, and forecasts in minutes.</p>
+        <div class="hero-input-wrap">
+            <input type="text" class="hero-input" placeholder="Paste a RoyalRoad, Wattpad, or ScribbleHub URL...">
+        </div>
+        <button class="btn-gradient" style="padding:1rem 3rem;font-size:1.05rem;letter-spacing:0.02em">
+            ⚡ Run Analysis
+        </button>
+        <p style="font-size:0.8rem;color:#475569;margin-top:1.5rem">Powered by Claude 3.5 Sonnet · LangGraph · Qdrant RAG</p>
+    </div>
+
+    <div class="dir-b-body">
+        <!-- Processing Stage (visible mid-analysis) -->
+        <div class="analysis-pipeline">
+            <div class="pipeline-header">
+                <span class="dot dot-green"></span>
+                <span style="font-weight:700">Analysis in Progress</span>
+                <span class="badge badge-purple" style="margin-left:auto">Cyclic Logic Active</span>
+            </div>
+            <div style="font-size:0.85rem;color:var(--color-text-secondary);margin-bottom:0.5rem">Processing: <strong style="color:white">The Shadow Monarch</strong> · 68% complete</div>
+            <div class="progress-bar-wrap"><div class="progress-bar-fill"></div></div>
+            <div class="pipeline-stages">
+                <div class="stage stage-done">
+                    <div class="stage-icon">🔍</div>
+                    <div class="stage-label">Scraper Agent</div>
+                    <div class="stage-status" style="color:var(--color-success)">✓ Complete</div>
+                </div>
+                <div class="stage stage-done">
+                    <div class="stage-icon">🧠</div>
+                    <div class="stage-label">Literary Analyzer</div>
+                    <div class="stage-status" style="color:var(--color-success)">✓ Complete</div>
+                </div>
+                <div class="stage stage-active">
+                    <div class="stage-icon">📈</div>
+                    <div class="stage-label">Market Forecaster</div>
+                    <div class="stage-status" style="color:var(--color-accent-cyan)">● Running...</div>
+                </div>
+                <div class="stage stage-wait">
+                    <div class="stage-icon">📄</div>
+                    <div class="stage-label">Report Builder</div>
+                    <div class="stage-status">Waiting</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="log-stream" style="height:200px;margin-bottom:1.5rem">
+            <div class="log-entry"><span class="ts">[09:58:07]</span> <span class="agent-analyzer">[ANALYZER]</span> <span class="log-msg">Literary fingerprint: High-tension pacing, enemies-to-allies arc.</span></div>
+            <div class="log-entry"><span class="ts">[09:58:15]</span> <span class="agent-forecaster">[FORECASTER]</span> <span class="log-msg">Initiating Monte Carlo market simulation (10k runs)...</span></div>
+            <div class="log-entry"><span class="ts">[09:58:19]</span> <span class="agent-analyzer">[ANALYZER]</span> <span class="log-msg">⚠ Challenge: Forecaster baseline optimism exceeds genre median by 2.1σ.</span></div>
+            <div class="log-entry"><span class="ts">[09:58:22]</span> <span class="agent-forecaster">[FORECASTER]</span> <span class="log-msg">Accepted. Recalibrating with saturation index for Cultivation sub-genre...</span></div>
+        </div>
+
+        <!-- Results section (shown after completion) -->
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.25rem;margin-bottom:1.5rem">
+            <div class="glass-card">
+                <div class="card-title">Sentiment Profile</div>
+                <div style="height:200px"><canvas id="radarB"></canvas></div>
+            </div>
+            <div class="glass-card">
+                <div class="card-title" style="display:flex;justify-content:space-between;align-items:center">
+                    <span>Market Forecast</span>
+                    <span class="badge badge-success">14.5× IP Multiplier</span>
+                </div>
+                <div style="height:200px"><canvas id="lineB"></canvas></div>
+            </div>
+        </div>
+
+        <div class="glass-card" style="text-align:right">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+                <div>
+                    <div style="font-weight:700;font-size:1rem">Analysis Complete — 3 agents · 47 sources · 4,512 tokens</div>
+                    <div style="color:var(--color-text-secondary);font-size:0.85rem;margin-top:0.25rem">Confidence: 91.4% · Runtime: 3m 28s</div>
+                </div>
+                <button class="btn-gradient" style="padding:0.9rem 2rem">⬇ Export PDF Report</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+<!-- ══════════════════════════════════════════════════════ -->
+<!--  DIRECTION C — SPLIT INTELLIGENCE                      -->
+<!-- ══════════════════════════════════════════════════════ -->
+<div id="direction-c" class="tab-content">
+    <div class="split-header">
+        <div>
+            <h1>LitTrend <span>AI</span> — Split View</h1>
+            <p style="color:var(--color-text-secondary);font-size:0.85rem;margin-top:0.3rem">Analyzing: The Shadow Monarch · Analytics left · Agents right</p>
+        </div>
+        <div style="display:flex;gap:1rem;align-items:center">
+            <span class="badge badge-success"><span class="dot dot-green"></span>Qdrant: Connected</span>
+            <input type="text" style="background:var(--color-bg-tertiary);border:1px solid var(--glass-border);color:white;padding:0.6rem 1rem;border-radius:8px;font-size:0.85rem;width:280px;font-family:var(--font-ui)" placeholder="New novel URL...">
+            <button class="btn-gradient">Run</button>
+            <button class="btn-secondary">Export PDF</button>
+        </div>
+    </div>
+
+    <div id="direction-c-inner" style="padding:0 1.5rem 1.5rem">
+        <div class="split-layout">
+            <!-- LEFT: Analytics -->
+            <div class="split-left">
+                <div style="font-size:0.7rem;text-transform:uppercase;letter-spacing:0.1em;color:#475569;font-weight:700;margin-bottom:0.5rem">Market Intelligence</div>
+                <div class="glass-card">
+                    <div class="card-title">Genre Trend Timeline</div>
+                    <div style="height:190px"><canvas id="genreC"></canvas></div>
+                </div>
+                <div class="glass-card">
+                    <div class="card-title">IP Leaderboard</div>
+                    <table>
+                        <thead><tr><th>#</th><th>Title</th><th>Score</th><th>Status</th></tr></thead>
+                        <tbody>
+                            <tr><td class="rank-num">1</td><td><strong>The Shadow Monarch</strong></td><td class="score-high">98.2%</td><td><span class="badge badge-success">Buy</span></td></tr>
+                            <tr><td class="rank-num">2</td><td><strong>Neon Dreams Protocol</strong></td><td class="score-high">82.5%</td><td><span class="badge badge-cyan">Watch</span></td></tr>
+                            <tr><td class="rank-num">3</td><td><strong>Abyssal Sovereign</strong></td><td class="score-med">74.1%</td><td><span class="badge badge-cyan">Watch</span></td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="glass-card">
+                    <div class="card-title">Sentiment Radar</div>
+                    <div style="height:180px"><canvas id="radarC"></canvas></div>
+                </div>
+            </div>
+
+            <!-- DIVIDER -->
+            <div class="split-divider"></div>
+
+            <!-- RIGHT: Agent Intelligence -->
+            <div class="split-right">
+                <div style="font-size:0.7rem;text-transform:uppercase;letter-spacing:0.1em;color:#475569;font-weight:700;margin-bottom:0.5rem">Agent Hive Mind</div>
+
+                <div class="agent-card" style="border-color:rgba(59,130,246,0.4)">
+                    <div class="agent-card-header">
+                        <div class="agent-avatar" style="background:rgba(59,130,246,0.2);color:#3b82f6">S</div>
+                        <span style="color:#3b82f6">Scraper Agent</span>
+                        <span class="badge badge-success" style="margin-left:auto;font-size:0.7rem">Done</span>
+                    </div>
+                    <p>Retrieved 1,240 metadata nodes from RoyalRoad + Reddit. Community engagement velocity: <strong style="color:white">+340% MoM</strong>.</p>
+                </div>
+
+                <div class="agent-card" style="border-color:rgba(0,212,255,0.4)">
+                    <div class="agent-card-header">
+                        <div class="agent-avatar" style="background:rgba(0,212,255,0.15);color:#00d4ff">A</div>
+                        <span style="color:#00d4ff">Literary Analyzer</span>
+                        <span class="badge badge-success" style="margin-left:auto;font-size:0.7rem">Done</span>
+                    </div>
+                    <p>Plot structure: <strong style="color:white">Enemies-to-Allies + Underdog Ascension</strong>. Emotional driver: Revenge fantasy with systemic injustice theme. Predicted reader retention: 87%.</p>
+                </div>
+
+                <div class="agent-card" style="border-color:rgba(139,92,246,0.4)">
+                    <div class="agent-card-header">
+                        <div class="agent-avatar" style="background:rgba(139,92,246,0.15);color:#8b5cf6">F</div>
+                        <span style="color:#8b5cf6">Market Forecaster</span>
+                        <span class="badge badge-purple" style="margin-left:auto;font-size:0.7rem">● Active</span>
+                    </div>
+                    <p>Simulation in progress. Current projection: <strong style="color:white">Optimistic: 18.2×</strong> / Base: 14.5× / Pessimistic: 9.1×. Genre saturation correction applied after Analyzer flag.</p>
+                </div>
+
+                <div style="font-size:0.75rem;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:#475569;margin:0.5rem 0 0.25rem">Live Inter-Agent Log</div>
+                <div class="log-stream" style="height:155px">
+                    <div class="log-entry"><span class="agent-analyzer">[ANALYZER]</span> <span class="log-msg">Forecaster optimism exceeds 2.1σ above genre median. Cross-check required.</span></div>
+                    <div class="log-entry"><span class="agent-forecaster">[FORECASTER]</span> <span class="log-msg">Acknowledged. Applying Cultivation saturation index (0.72)...</span></div>
+                    <div class="log-entry"><span class="agent-forecaster">[FORECASTER]</span> <span class="log-msg">Revised base multiplier: 14.5× (was 18.2×). Confidence: 91%.</span></div>
+                    <div class="log-entry"><span class="agent-analyzer">[ANALYZER]</span> <span class="log-msg">✓ Accepted. Proceeding to report synthesis.</span></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+
+<!-- ══════════════════════════════════════════════════════ -->
+<!--  EVALUATION GUIDE                                      -->
+<!-- ══════════════════════════════════════════════════════ -->
+<div id="direction-eval" class="tab-content">
+    <div class="eval-guide">
+        <div class="eval-guide-inner">
+            <h2>🧭 Design Direction Evaluation Guide</h2>
+            <div class="eval-grid">
+                <div class="eval-card">
+                    <div class="dir-label" style="color:#00d4ff">Direction A</div>
+                    <h3>⊞ Command Center</h3>
+                    <p style="margin-bottom:0.75rem">Dense grid layout. All data visible simultaneously. Agent log in sidebar. Best for users who want full control and overview at once.</p>
+                    <ul>
+                        <li>All 4 charts visible on one screen</li>
+                        <li>Agent log always accessible</li>
+                        <li>Dense — requires wide screen</li>
+                        <li>Best for: Power Users, Demo where you scroll data</li>
+                    </ul>
+                </div>
+                <div class="eval-card">
+                    <div class="dir-label" style="color:#8b5cf6">Direction B</div>
+                    <h3>▽ Editorial Flow</h3>
+                    <p style="margin-bottom:0.75rem">Narrative, magazine-style single-column. Hero input is the centerpiece. Analysis reveals results progressively. Best for "Wow" demo effect.</p>
+                    <ul>
+                        <li>Most dramatic / cinematic feel</li>
+                        <li>Processing stage is visually spectacular</li>
+                        <li>Natural top-to-bottom story flow</li>
+                        <li>Best for: Thesis defense preso / First-time demo</li>
+                    </ul>
+                </div>
+                <div class="eval-card">
+                    <div class="dir-label" style="color:#10b981">Direction C</div>
+                    <h3>⫿ Split Intelligence</h3>
+                    <p style="margin-bottom:0.75rem">Fixed 65/35 split. Analytics left, Agent Hive Mind right. Both panels always visible and independently scrollable.</p>
+                    <ul>
+                        <li>Agents and data always co-visible</li>
+                        <li>Best shows the multi-agent architecture</li>
+                        <li>Most technically impressive to evaluators</li>
+                        <li>Best for: Showing "Cyclic Logic" to professors</li>
+                    </ul>
+                </div>
+            </div>
+            <div class="glass-card">
+                <h3 style="margin-bottom:1rem">Evaluation Criteria</h3>
+                <table>
+                    <thead><tr><th>Criterion</th><th>Direction A</th><th>Direction B</th><th>Direction C</th></tr></thead>
+                    <tbody>
+                        <tr><td>Visual "Wow" First Impression</td><td>⭐⭐⭐</td><td>⭐⭐⭐⭐⭐</td><td>⭐⭐⭐⭐</td></tr>
+                        <tr><td>Shows Multi-Agent Architecture</td><td>⭐⭐⭐</td><td>⭐⭐⭐</td><td>⭐⭐⭐⭐⭐</td></tr>
+                        <tr><td>Information Density</td><td>⭐⭐⭐⭐⭐</td><td>⭐⭐⭐</td><td>⭐⭐⭐⭐</td></tr>
+                        <tr><td>PDF Export Flow</td><td>⭐⭐⭐⭐</td><td>⭐⭐⭐⭐⭐</td><td>⭐⭐⭐⭐</td></tr>
+                        <tr><td>Academic Demo Suitability</td><td>⭐⭐⭐</td><td>⭐⭐⭐⭐</td><td>⭐⭐⭐⭐⭐</td></tr>
+                        <tr><td>Business User Clarity</td><td>⭐⭐⭐⭐⭐</td><td>⭐⭐⭐⭐</td><td>⭐⭐⭐</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<footer>LitTrend AI — UX Design Direction Showcase · For: Linh (KLTN Thesis) · Generated: 2026-04-13</footer>
+
+
+<script>
+function showTab(id) {
+    document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.getElementById('direction-' + id).classList.add('active');
+    document.getElementById('btn-' + id).classList.add('active');
+    setTimeout(renderCharts, 100);
+}
+
+const BRAND_COLORS = {
+    cyan: '#00d4ff',
+    purple: '#8b5cf6',
+    success: '#10b981',
+    warning: '#f59e0b',
+    blue: '#3b82f6',
+};
+const GRID_COLOR = 'rgba(255,255,255,0.07)';
+const TICK_COLOR = '#94a3b8';
+const baseOpts = {
+    maintainAspectRatio: false,
+    plugins: { legend: { display: false } },
+};
+
+let charts = {};
+function destroyChart(id) { if (charts[id]) { charts[id].destroy(); delete charts[id]; } }
+
+function renderCharts() {
+    // ── Direction A ──
+    if (document.getElementById('radarA') && !charts['radarA']) {
+        charts['radarA'] = new Chart(document.getElementById('radarA'), {
+            type: 'radar',
+            data: {
+                labels: ['Excitement', 'Satisfaction', 'Frustration', 'Loyalty', 'Surprise'],
+                datasets: [{ data: [85, 72, 18, 90, 65], borderColor: BRAND_COLORS.cyan, backgroundColor: 'rgba(0,212,255,0.12)', pointBackgroundColor: BRAND_COLORS.cyan, pointRadius: 4 }]
+            },
+            options: { ...baseOpts, scales: { r: { grid: { color: GRID_COLOR }, angleLines: { color: GRID_COLOR }, ticks: { display: false }, pointLabels: { color: TICK_COLOR, font: { size: 11 } } } } }
+        });
+    }
+    if (document.getElementById('forecastA') && !charts['forecastA']) {
+        charts['forecastA'] = new Chart(document.getElementById('forecastA'), {
+            type: 'line',
+            data: {
+                labels: ['M1', 'M2', 'M3', 'M4', 'M5', 'M6'],
+                datasets: [
+                    { label: 'Optimistic', data: [12, 25, 48, 92, 155, 240], borderColor: BRAND_COLORS.success, backgroundColor: 'rgba(16,185,129,0.08)', fill: true, tension: 0.4 },
+                    { label: 'Base', data: [8, 18, 35, 68, 110, 175], borderColor: BRAND_COLORS.cyan, backgroundColor: 'rgba(0,212,255,0.06)', fill: true, tension: 0.4, borderDash: [4,3] },
+                    { label: 'Pessimistic', data: [5, 11, 20, 40, 65, 100], borderColor: BRAND_COLORS.warning, backgroundColor: 'rgba(245,158,11,0.05)', fill: true, tension: 0.4, borderDash: [2,4] },
+                ]
+            },
+            options: { ...baseOpts, plugins: { legend: { display: true, labels: { color: TICK_COLOR, boxWidth: 12, font: { size: 10 } } } }, scales: { x: { grid: { color: GRID_COLOR }, ticks: { color: TICK_COLOR } }, y: { grid: { color: GRID_COLOR }, ticks: { color: TICK_COLOR } } } }
+        });
+    }
+    if (document.getElementById('genreA') && !charts['genreA']) {
+        charts['genreA'] = new Chart(document.getElementById('genreA'), {
+            type: 'line',
+            data: {
+                labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+                datasets: [
+                    { label: 'Cultivation', data: [40, 45, 52, 60, 75, 80, 88, 92, 95, 91, 97, 100], borderColor: BRAND_COLORS.cyan, tension: 0.4, pointRadius: 2 },
+                    { label: 'Cyberpunk', data: [20, 22, 30, 38, 42, 55, 60, 68, 71, 74, 78, 82], borderColor: BRAND_COLORS.purple, tension: 0.4, pointRadius: 2 },
+                    { label: 'LitRPG', data: [55, 58, 60, 58, 52, 50, 48, 45, 42, 40, 38, 35], borderColor: BRAND_COLORS.warning, tension: 0.4, pointRadius: 2 },
+                ]
+            },
+            options: { ...baseOpts, plugins: { legend: { display: true, labels: { color: TICK_COLOR, boxWidth: 10, font: { size: 10 } } } }, scales: { x: { grid: { color: GRID_COLOR }, ticks: { color: TICK_COLOR, font: { size: 10 } } }, y: { grid: { color: GRID_COLOR }, ticks: { color: TICK_COLOR } } } }
+        });
+    }
+    if (document.getElementById('yoyA') && !charts['yoyA']) {
+        charts['yoyA'] = new Chart(document.getElementById('yoyA'), {
+            type: 'bar',
+            data: {
+                labels: ['Cultivation', 'Cyberpunk', 'Xianxia', 'LitRPG', 'Dark Fantasy'],
+                datasets: [{ data: [145, 82, 31, -22, 68], backgroundColor: (ctx) => ctx.parsed.y >= 0 ? BRAND_COLORS.success : BRAND_COLORS.warning, borderRadius: 4 }]
+            },
+            options: { ...baseOpts, scales: { x: { grid: { display: false }, ticks: { color: TICK_COLOR, font: { size: 10 } } }, y: { grid: { color: GRID_COLOR }, ticks: { color: TICK_COLOR, callback: v => v + '%' } } } }
+        });
+    }
+
+    // ── Direction B ──
+    if (document.getElementById('radarB') && !charts['radarB']) {
+        charts['radarB'] = new Chart(document.getElementById('radarB'), {
+            type: 'radar',
+            data: {
+                labels: ['Excitement', 'Satisfaction', 'Frustration', 'Loyalty', 'Surprise'],
+                datasets: [{ data: [85, 72, 18, 90, 65], borderColor: BRAND_COLORS.cyan, backgroundColor: 'rgba(0,212,255,0.12)', pointBackgroundColor: BRAND_COLORS.cyan, pointRadius: 4 }]
+            },
+            options: { ...baseOpts, scales: { r: { grid: { color: GRID_COLOR }, angleLines: { color: GRID_COLOR }, ticks: { display: false }, pointLabels: { color: TICK_COLOR, font: { size: 11 } } } } }
+        });
+    }
+    if (document.getElementById('lineB') && !charts['lineB']) {
+        charts['lineB'] = new Chart(document.getElementById('lineB'), {
+            type: 'line',
+            data: {
+                labels: ['M1', 'M2', 'M3', 'M4', 'M5', 'M6'],
+                datasets: [{ data: [12, 25, 48, 92, 155, 240], borderColor: BRAND_COLORS.purple, backgroundColor: 'rgba(139,92,246,0.12)', fill: true, tension: 0.4 }]
+            },
+            options: { ...baseOpts, scales: { x: { grid: { color: GRID_COLOR }, ticks: { color: TICK_COLOR } }, y: { grid: { color: GRID_COLOR }, ticks: { color: TICK_COLOR } } } }
+        });
+    }
+
+    // ── Direction C ──
+    if (document.getElementById('genreC') && !charts['genreC']) {
+        charts['genreC'] = new Chart(document.getElementById('genreC'), {
+            type: 'line',
+            data: {
+                labels: ['Jan', 'Mar', 'May', 'Jul', 'Sep', 'Nov', 'Dec'],
+                datasets: [
+                    { label: 'Cultivation', data: [40, 52, 75, 88, 95, 97, 100], borderColor: BRAND_COLORS.cyan, tension: 0.4, pointRadius: 2 },
+                    { label: 'Cyberpunk', data: [20, 30, 42, 60, 71, 78, 82], borderColor: BRAND_COLORS.purple, tension: 0.4, pointRadius: 2 },
+                ]
+            },
+            options: { ...baseOpts, plugins: { legend: { display: true, labels: { color: TICK_COLOR, boxWidth: 10, font: { size: 10 } } } }, scales: { x: { grid: { color: GRID_COLOR }, ticks: { color: TICK_COLOR, font: { size: 10 } } }, y: { grid: { color: GRID_COLOR }, ticks: { color: TICK_COLOR } } } }
+        });
+    }
+    if (document.getElementById('radarC') && !charts['radarC']) {
+        charts['radarC'] = new Chart(document.getElementById('radarC'), {
+            type: 'radar',
+            data: {
+                labels: ['Excitement', 'Satisfaction', 'Frustration', 'Loyalty', 'Surprise'],
+                datasets: [{ data: [85, 72, 18, 90, 65], borderColor: BRAND_COLORS.purple, backgroundColor: 'rgba(139,92,246,0.12)', pointBackgroundColor: BRAND_COLORS.purple, pointRadius: 4 }]
+            },
+            options: { ...baseOpts, scales: { r: { grid: { color: GRID_COLOR }, angleLines: { color: GRID_COLOR }, ticks: { display: false }, pointLabels: { color: TICK_COLOR, font: { size: 11 } } } } }
+        });
+    }
+}
+
+window.onload = renderCharts;
+</script>
+</body>
+</html>

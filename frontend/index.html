@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LitTrend AI Dashboard</title>
+    
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+    
+    <link rel="stylesheet" href="/css/styles.css">
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <script type="module" src="/js/app.js"></script>
+</head>
+<body>
+    <header>
+        <div class="header-main">
+            <h1>LitTrend AI <span class="badge">Thesis Edition</span></h1>
+        </div>
+        <div class="header-controls">
+            <div id="qdrant-status-badge" class="status-pill status-red">
+                <span class="icon">×</span>
+                <span class="text">Qdrant: Disconnected</span>
+            </div>
+            <button id="debug-mode-toggle" class="btn-primary">Debug Mode</button>
+        </div>
+    </header>
+
+    <main>
+        <section class="hero-section">
+            <div class="hero-content">
+                <h2>Analyze Web Novel Trends Instantly</h2>
+                <div class="input-group">
+                    <input type="url" id="url-input" placeholder="Enter web novel or literature URL..." class="glass-input">
+                    <button id="run-analysis-btn" class="btn-primary">Run Analysis</button>
+                </div>
+            </div>
+        </section>
+
+        <section class="agent-activity-panel glass-card">
+            <h3>Agent Activity</h3>
+            <div class="progress-bar-container">
+                <div class="progress-bar-fill" style="width: 0%;"></div>
+            </div>
+            <div class="agent-cards">
+                <div class="agent-card glass-card" id="agent-card-scraper">
+                    <span class="agent-badge agent-scraper">Scraper</span>
+                    <div class="agent-log">Awaiting input...</div>
+                </div>
+                <div class="agent-card glass-card" id="agent-card-analyzer">
+                    <span class="agent-badge agent-analyzer">Analyzer</span>
+                    <div class="agent-log">Awaiting input...</div>
+                </div>
+                <div class="agent-card glass-card" id="agent-card-forecaster">
+                    <span class="agent-badge agent-forecaster">Forecaster</span>
+                    <div class="agent-log">Awaiting input...</div>
+                </div>
+            </div>
+        </section>
+
+        <section class="results-navigation">
+            <button class="tab-btn active" data-tab="results-section">Performance 📊</button>
+            <button class="tab-btn" data-tab="debate-history-section">Debate Log 💬</button>
+            <button class="tab-btn" data-tab="time-travel-section">Time Travel 🕰️</button>
+        </section>
+
+        <section class="results-section hidden" id="results-section">
+            <header class="results-header">
+                <h3>Analysis Results</h3>
+                <button class="btn-export">Export PDF</button>
+            </header>
+            
+            <div class="summary-grid">
+                <div class="executive-summary glass-card">
+                    <h4>Key Findings</h4>
+                    <ul id="key-findings-list" class="summary-list"></ul>
+                </div>
+                <div class="executive-summary glass-card">
+                    <h4>Strategic Recommendations</h4>
+                    <ul id="recommendations-list" class="summary-list"></ul>
+                </div>
+            </div>
+            
+            <div id="pipeline-stats-banner" class="success-banner hidden"></div>
+
+            <div class="chart-grid">
+                <div class="chart-panel glass-card">
+                    <h4>Sentiment Radar</h4>
+                    <canvas id="chart-sentiment-radar"></canvas>
+                </div>
+                <div class="chart-panel glass-card">
+                    <h4>Genre Trend Timeline</h4>
+                    <canvas id="chart-genre-timeline"></canvas>
+                </div>
+                <div class="chart-panel glass-card">
+                    <h4>Market Potential Forecast</h4>
+                    <canvas id="chart-market-forecast"></canvas>
+                </div>
+                <div class="chart-panel glass-card">
+                    <h4>YoY Value Growth Estimate</h4>
+                    <canvas id="chart-yoy-growth"></canvas>
+                </div>
+                <div class="chart-panel glass-card">
+                    <h4>IP Potential Leaderboard</h4>
+                    <canvas id="chart-ip-leaderboard"></canvas>
+                </div>
+            </div>
+        </section>
+
+        <section class="debate-history-section hidden" id="debate-history-section">
+            <header class="results-header">
+                <h3>Agent Debate Log</h3>
+            </header>
+            <div class="chat-container glass-card" id="debate-chat-container">
+                <div class="debate-initial-message">Run an analysis to see agent debate messages...</div>
+            </div>
+        </section>
+
+        <section class="time-travel-section hidden" id="time-travel-section">
+            <header class="results-header">
+                <h3>Temporal State Browser</h3>
+                <span class="cost-saved-badge hidden" id="replay-savings">Replay cost: ~2.5k scraping tokens saved</span>
+            </header>
+            <div class="time-travel-grid">
+                <div class="checkpoint-timeline glass-card" id="checkpoint-timeline">
+                    <div class="debate-initial-message">Run an analysis to see state checkpoints...</div>
+                </div>
+                <div class="replay-controls glass-card hidden" id="replay-controls">
+                    <h4>Parameter Override</h4>
+                    <div class="form-group">
+                        <label>Temperature: <span id="temp-val">0.7</span></label>
+                        <input type="range" id="replay-temp" min="0" max="1" step="0.1" value="0.7">
+                    </div>
+                    <div class="form-group">
+                        <label>Top P: <span id="top-p-val">1.0</span></label>
+                        <input type="range" id="replay-top-p" min="0" max="1" step="0.1" value="1.0">
+                    </div>
+                    <div class="form-group">
+                        <label>Prompt Version</label>
+                        <select id="replay-prompt-version">
+                            <option value="v1">v1.0 (Standard)</option>
+                            <option value="v1.1-detailed">v1.1 (Detailed Forensic)</option>
+                            <option value="v1.2-lean">v1.2 (Lean Abstract)</option>
+                        </select>
+                    </div>
+                    <button id="trigger-replay-btn" class="btn-primary">Replay from Here</button>
+                </div>
+            </div>
+        </section>
+    </main>
+</body>
+</html>

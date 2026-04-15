@@ -1,0 +1,74 @@
+# generated: 2026-04-13T14:25:00+07:00
+# last_updated: 2026-04-13T14:25:00+07:00
+# project: KLTN
+# project_key: NOKEY
+# tracking_system: file-system
+# story_location: {project-root}/_bmad-output/implementation-artifacts
+
+# STATUS DEFINITIONS:
+# ==================
+# Epic Status:
+#   - backlog: Epic not yet started
+#   - in-progress: Epic actively being worked on
+#   - done: All stories in epic completed
+#
+# Epic Status Transitions:
+#   - backlog → in-progress: Automatically when first story is created (via create-story)
+#   - in-progress → done: Manually when all stories reach 'done' status
+#
+# Story Status:
+#   - backlog: Story only exists in epic file
+#   - ready-for-dev: Story file created in stories folder
+#   - in-progress: Developer actively working on implementation
+#   - review: Ready for code review (via Dev's code-review workflow)
+#   - done: Story completed
+#
+# Retrospective Status:
+#   - optional: Can be completed but not required
+#   - done: Retrospective has been completed
+#
+# WORKFLOW NOTES:
+# ===============
+# - Epic transitions to 'in-progress' automatically when first story is created
+# - Stories can be worked in parallel if team capacity allows
+# - SM typically creates next story after previous one is 'done' to incorporate learnings
+# - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
+
+generated: 2026-04-13T14:25:00+07:00
+last_updated: 2026-04-14T15:15:00+07:00
+project: KLTN
+project_key: NOKEY
+tracking_system: file-system
+story_location: "{project-root}/_bmad-output/implementation-artifacts"
+
+development_status:
+  epic-1: done
+  1-1-project-bootstrap-and-environment-setup: done
+  1-2-langgraph-state-schema-definition: done
+  1-3-langsmith-observability-integration: done
+  1-4-static-dashboard-shell-and-css-design-system: done
+  epic-1-retrospective: optional
+  epic-2: done
+  2-1-rag-service-and-content-ingestion-pipeline: done
+  2-2-model-router-and-run-metadata-store: done
+  2-3-scraper-agent-node: done
+  2-4-analyzer-agent-node: done
+  2-5-forecaster-agent-with-cyclic-logic-circuit-breaker: done
+  2-6-websocket-streaming-and-analysis-api-endpoint: done
+  epic-2-retrospective: optional
+  epic-3: done
+  3-1-frontend-es-module-architecture-and-chart-js-foundation: done
+  3-2-5-chart-visualization-suite: done
+  3-3-executive-summary-cards: done
+  3-4-pdf-report-export: done
+  epic-3-retrospective: optional
+  epic-4: done
+  4-1-run-history-api-and-persistence: done
+  4-2-debate-history-chat-bubble-ui: done
+  4-3-developer-debug-mode-toggle: done
+  epic-4-retrospective: optional
+  epic-5: done
+  5-1-langgraph-checkpoint-api-and-sqlite-storage: done
+  5-2-replay-api-endpoint-with-parameter-override: done
+  5-3-time-travel-ui-checkpoint-browser-and-replay-controls: done
+  epic-5-retrospective: optional
