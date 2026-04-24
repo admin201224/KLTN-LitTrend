@@ -1,0 +1,17 @@
+<svg width="200" height="280" viewBox="0 0 200 280" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="coverGrad2" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#ff6b9d;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#c44569;stop-opacity:1" />
+    </linearGradient>
+  </defs>
+  <rect width="200" height="280" fill="url(#coverGrad2)"/>
+  <text x="100" y="80" font-size="20" font-weight="bold" fill="white" text-anchor="middle" font-family="Arial">Ưu Tiên</text>
+  <text x="100" y="110" font-size="20" font-weight="bold" fill="white" text-anchor="middle" font-family="Arial">Của Luyến</text>
+  <circle cx="70" cy="160" r="25" fill="white" opacity="0.2"/>
+  <circle cx="130" cy="160" r="25" fill="white" opacity="0.2"/>
+  <line x1="70" y1="160" x2="130" y2="160" stroke="white" stroke-width="2" opacity="0.5"/>
+  <text x="100" y="240" font-size="14" fill="white" text-anchor="middle" font-family="Arial">Tiếu Mạo</text>
+  <text x="100" y="260" font-size="11" fill="#eee" text-anchor="middle" font-family="Arial">Lãng Mạn • 156 chương</text>
+  <text x="100" y="275" font-size="9" fill="#ddd" text-anchor="middle" font-family="Arial">Wattpad Trending</text>
+</svg>

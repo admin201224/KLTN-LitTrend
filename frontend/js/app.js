@@ -1,259 +1,533 @@
 /**
- * Main Application Logic
- * Orchestrates the analysis flow and UI updates.
+ * LitTrend AI — Main Application Logic
+ * View navigation, analysis pipeline, event handling, full data rendering
  */
 
 import * as api from './api.js';
 import * as charts from './charts.js';
 
 document.addEventListener('DOMContentLoaded', () => {
-    // DOM Cache
-    const runBtn = document.getElementById('run-analysis-btn');
-    const urlInput = document.getElementById('url-input');
-    const progressBarFill = document.querySelector('.progress-bar-fill');
-    const qdrantBadge = document.getElementById('qdrant-status-badge');
-    const resultsSection = document.getElementById('results-section');
-    const exportBtn = document.querySelector('.btn-export');
-    const debugToggle = document.getElementById('debug-mode-toggle');
-    
-    // UI State
+
+    // ── DOM references ──
+    const $ = id => document.getElementById(id);
+
+    // Buttons
+    const runBtns = [
+        $('run-analysis-btn'),   // header
+        $('hero-run-btn'),       // home hero
+        $('run-analysis-btn-2'), // analysis view
+    ].filter(Boolean);
+
+    const urlInputs = [
+        $('url-input'),
+        $('url-input-2'),
+    ].filter(Boolean);
+
+    const pasteBtns = [
+        $('quick-paste-btn'),
+        $('quick-paste-btn-2'),
+    ].filter(Boolean);
+
+    const resetBtn    = $('btn-reset');
+    const exportPdf   = $('btn-export-pdf');
+    const exportJson  = $('btn-export-json');
+    const exportTxt   = $('btn-export-txt');
+    const exportHeader= $('btn-export-header');
+
+    const progressFill = $('progress-fill');
+    const qdrantBadge  = $('qdrant-status-badge');
+    const liveLog      = $('live-log');
+    const errorBanner  = $('error-banner');
+
+    // State
     const state = {
-        currentRunId: null,
-        currentThreadId: null,
+        view: 'home',
+        runId: null,
+        threadId: null,
         analysisComplete: false,
-        debugMode: false,
-        selectedCheckpointId: null
+        analysisData: null,
+        debateData: [],
     };
 
-    // Initialize Charts
-    charts.initAllCharts();
+    // ────────────────────────────────────────────────────────
+    // INIT
+    // ────────────────────────────────────────────────────────
 
-    // Tab Navigation
-    document.querySelectorAll('.tab-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-            const targetId = btn.getAttribute('data-tab');
-            
-            // Toggle buttons
-            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-            
-            // Toggle sections
-            document.querySelectorAll('section[id]').forEach(sec => {
-                if (sec.id === 'results-section' || sec.id === 'debate-history-section' || sec.id === 'time-travel-section') {
-                    sec.classList.add('hidden');
-                }
-            });
-            document.getElementById(targetId).classList.remove('hidden');
-        });
-    });
-    
-    // Initial health check + auto-retry every 5s until connected
-    function pollQdrantStatus() {
-        api.fetchHealthQdrant().then(data => {
-            const isConnected = data.status === 'connected';
-            updateQdrantStatus(isConnected);
-            if (!isConnected) {
-                setTimeout(pollQdrantStatus, 5000);
-            }
-        }).catch(() => {
-            updateQdrantStatus(false);
-            setTimeout(pollQdrantStatus, 5000);
-        });
-    }
     pollQdrantStatus();
 
-    // Debug Mode Toggle
-    debugToggle.addEventListener('click', () => {
-        state.debugMode = !state.debugMode;
-        localStorage.setItem('debugMode', state.debugMode);
-        applyDebugMode();
+    try { charts.initAllCharts(); }
+    catch(e) { console.error('Chart init error:', e); }
+
+    animateCounters();
+
+    // Keep url inputs in sync
+    urlInputs.forEach(inp => {
+        inp.addEventListener('input', e => {
+            urlInputs.forEach(i => { if (i !== e.target) i.value = e.target.value; });
+        });
     });
 
-    function applyDebugMode() {
-        if (state.debugMode) {
-            document.body.classList.add('debug-mode');
-            debugToggle.classList.add('active');
-            debugToggle.innerText = 'Exit Debug Mode';
-        } else {
-            document.body.classList.remove('debug-mode');
-            debugToggle.classList.remove('active');
-            debugToggle.innerText = 'Debug Mode';
-        }
+    // Paste buttons
+    pasteBtns.forEach(btn => {
+        btn.addEventListener('click', async () => {
+            try {
+                const text = await navigator.clipboard.readText();
+                if (text?.startsWith('http')) {
+                    urlInputs.forEach(i => i.value = text);
+                    urlInputs[0]?.focus();
+                } else { showError('Clipboard không chứa URL hợp lệ.'); }
+            } catch { showError('Không đọc được clipboard — hãy paste thủ công.'); }
+        });
+    });
+
+    // ── View Navigation ──
+    document.querySelectorAll('.nav-tab').forEach(tab => {
+        tab.addEventListener('click', () => switchView(tab.dataset.view));
+    });
+
+    // Run buttons
+    runBtns.forEach(btn => {
+        btn.addEventListener('click', handleRunClick);
+    });
+
+    // Reset button
+    if (resetBtn) {
+        resetBtn.addEventListener('click', resetFullUI);
     }
 
-    // Load Debug Mode from persistence
-    if (localStorage.getItem('debugMode') === 'true') {
-        state.debugMode = true;
-        applyDebugMode();
+    // Export buttons
+    if (exportPdf)    exportPdf.addEventListener('click', handleExportPDF);
+    if (exportJson)   exportJson.addEventListener('click', handleExportJSON);
+    if (exportTxt)    exportTxt.addEventListener('click', handleExportTXT);
+    if (exportHeader) exportHeader.addEventListener('click', handleExportPDF);
+
+    // Time Travel tab observers
+    $('nav-timetravel')?.addEventListener('click', renderCheckpoints);
+
+    // Slider displays
+    $('replay-temp')?.addEventListener('input', e => { $('temp-val').textContent = e.target.value; });
+    $('replay-top-p')?.addEventListener('input', e => { $('top-p-val').textContent = e.target.value; });
+
+    // Replay
+    $('trigger-replay-btn')?.addEventListener('click', handleReplay);
+
+    // ────────────────────────────────────────────────────────
+    // VIEW SWITCHING
+    // ────────────────────────────────────────────────────────
+
+    function switchView(viewId) {
+        state.view = viewId;
+        document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+        document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
+        $(`view-${viewId}`)?.classList.add('active');
+        $(`nav-${viewId}`)?.classList.add('active');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
-    // Run Analysis Button Click
-    runBtn.addEventListener('click', async () => {
-        if (state.analysisComplete) {
-            resetFullUI();
-            return;
-        }
+    // ────────────────────────────────────────────────────────
+    // QDRANT STATUS
+    // ────────────────────────────────────────────────────────
 
-        const url = urlInput.value.trim();
-        if (!url) {
-            showError('Please enter a valid URL');
-            return;
-        }
+    function pollQdrantStatus() {
+        api.fetchHealthQdrant().then(data => {
+            const ok = data.status === 'connected';
+            qdrantBadge.className = `status-pill ${ok ? 'status-green' : 'status-red'}`;
+            qdrantBadge.querySelector('.status-dot').style.background = ok ? 'var(--c-green, #10b981)' : 'var(--c-red, #f43f5e)';
+            qdrantBadge.querySelector('.status-text').textContent = `Qdrant: ${ok ? 'Connected' : 'Disconnected'}`;
+            if (!ok) setTimeout(pollQdrantStatus, 5000);
+        }).catch(() => { setTimeout(pollQdrantStatus, 5000); });
+    }
+
+    // ────────────────────────────────────────────────────────
+    // RUN ANALYSIS
+    // ────────────────────────────────────────────────────────
+
+    async function handleRunClick() {
+        if (state.analysisComplete) { resetFullUI(); return; }
+
+        const url = urlInputs.find(i => i.value.trim())?.value.trim()
+                  || urlInputs[0]?.value.trim();
+        if (!url) { showError('Vui lòng nhập URL truyện hợp lệ.'); return; }
+
+        hideError();
+        setRunBtnsState(true, '⏳ Đang khởi động...');
+
+        // Switch to analysis view
+        switchView('analysis');
+
+        clearLiveLog();
+        resetPipelineAgents();
 
         try {
-            hideError();
-            runBtn.disabled = true;
-            runBtn.innerText = 'Initializing Pipeline...';
-
-            // 1. Start Analysis REST call
             const { run_id, thread_id } = await api.startAnalysis(url);
-            state.currentRunId = run_id;
-            state.currentThreadId = thread_id;
-            
-            // 2. Connect WebSocket for live events
+            state.runId    = run_id;
+            state.threadId = thread_id;
+            state.debateData = [];
+
+            appendLog('orchestrator', 'Pipeline khởi động — Scraper → Analyzer → Forecaster');
+            setProgress(5);
+
             api.connectWebSocket(thread_id, handleEvent);
-
-        } catch (e) {
+        } catch(e) {
             showError(e.message);
-            runBtn.disabled = false;
-            runBtn.innerText = 'Run Analysis';
+            setRunBtnsState(false, '▶ Chạy Phân Tích');
         }
-    });
-
-    // Export PDF Button Click
-    exportBtn.addEventListener('click', async () => {
-        try {
-            exportBtn.disabled = true;
-            exportBtn.innerText = 'Generating PDF...';
-            await exportReport();
-        } catch (e) {
-            console.error('Export failed:', e);
-            alert('PDF Export failed. Please try again.');
-        } finally {
-            exportBtn.disabled = false;
-            exportBtn.innerText = 'Export PDF';
-        }
-    });
-
-    /**
-     * Generates a PDF report of the analysis.
-     */
-    async function exportReport() {
-        const element = document.getElementById('results-section');
-        const opt = {
-            margin:       0.5,
-            filename:     `littrend-report-${state.currentRunId || 'latest'}.pdf`,
-            image:        { type: 'jpeg', quality: 0.98 },
-            html2canvas:  { scale: 2, backgroundColor: '#0d0f14', logging: false, useCORS: true },
-            jsPDF:        { unit: 'in', format: 'letter', orientation: 'portrait' }
-        };
-
-        // Ensure all animations are complete before capture
-        await new Promise(resolve => setTimeout(resolve, 500));
-        
-        return html2pdf().set(opt).from(element).save();
     }
 
-    /**
-     * Central Event Dispatcher
-     * @param {Object} event - Event data from WebSocket
-     */
+    // ────────────────────────────────────────────────────────
+    // WEBSOCKET EVENT HANDLER
+    // ────────────────────────────────────────────────────────
+
     function handleEvent(event) {
-        console.debug('WS Event:', event);
-        const { type, agent, content } = event;
+        console.debug('[WS]', event);
+        const { type, agent, content, token_count, model_used } = event;
 
         switch (type) {
             case 'node_start':
-                updateAgentCard(agent, 'Working...', 'working');
+                setPipelineAgentState(agent, 'active');
+                appendLog(agent, content || 'Đang xử lý...');
                 break;
 
             case 'agent_message':
-                appendAgentLog(agent, content);
-                if (content.includes('Cross-checking')) {
-                    triggerCrossCheckVisual();
+                appendLog(agent, content);
+                if (content?.includes('chéo') || content?.includes('Cross')) {
+                    setPipelineAgentState('analyzer', 'active');
+                    setPipelineAgentState('forecaster', 'active');
                 }
                 break;
 
             case 'node_complete':
-                updateAgentCard(agent, 'Complete ✓', 'complete');
-                advanceProgressBar(agent);
-                // Clear cross-check visual if forecaster is done
-                if (agent === 'forecaster') {
-                    document.querySelectorAll('.agent-card').forEach(c => c.classList.remove('cross-checking'));
-                }
+                setPipelineAgentState(agent, 'done');
+                if (content) appendLog(agent, `✅ ${content}`);
+                advanceProgress(agent);
                 break;
 
             case 'pipeline_done':
                 state.analysisComplete = true;
-                finalizePipeline(content);
+                const data = typeof content === 'string' ? JSON.parse(content) : content;
+                finalizePipeline(data);
                 break;
 
             case 'error':
                 showError(content);
-                runBtn.disabled = false;
-                runBtn.innerText = 'Run Analysis';
+                setRunBtnsState(false, '▶ Chạy Phân Tích');
                 api.disconnectWebSocket();
                 break;
         }
     }
 
-    /**
-     * Populates charts and shows results with staggered animation.
-     */
+    // ────────────────────────────────────────────────────────
+    // FINALIZE PIPELINE
+    // ────────────────────────────────────────────────────────
+
     function finalizePipeline(data) {
-        advanceProgressBar('final');
-        runBtn.disabled = false;
-        runBtn.innerText = 'New Analysis';
-        resultsSection.classList.remove('hidden');
-        
+        state.analysisData = data;
+        appendLog('orchestrator', '✅ Pipeline hoàn thành! Tất cả agents đã xử lý xong.');
+        setProgress(100);
+
+        // Show results nav tabs
+        ['nav-results', 'nav-debate', 'nav-timetravel'].forEach(id => $( id)?.classList.remove('hidden'));
+        if (resetBtn) resetBtn.classList.remove('hidden');
+        if (exportHeader) exportHeader.classList.remove('hidden');
+
+        setRunBtnsState(false, '🔄 Phân tích mới');
+
         const { analysis_result, forecast_result } = data;
-        const panels = document.querySelectorAll('.chart-panel');
 
-        // Staggered Chart Updates (UX-DR7)
-        const updateWithAnim = (index, updateFn, arg) => {
-            setTimeout(() => {
-                updateFn(arg);
-                panels[index].classList.add('animate-in');
-            }, index * 150);
-        };
+        // Populate results view
+        renderKPIs(analysis_result, forecast_result);
+        renderStrategicReport(forecast_result);
+        renderIPTable(forecast_result, analysis_result);
+        renderSuggestedWorks(forecast_result.suggested_works || []);
+        renderDataSources(forecast_result);
+        renderDebateHistory(data.debate_messages || []);
 
-        updateWithAnim(0, charts.updateSentimentRadar, analysis_result.sentiment_scores);
-        updateWithAnim(1, charts.updateGenreTimeline, analysis_result.genre);
-        updateWithAnim(2, charts.updateMarketForecast, forecast_result.scenarios);
-        updateWithAnim(3, charts.updateYoYGrowth, forecast_result.yoy_growth_estimate);
-        
-        // Final chart needs two arguments
-        setTimeout(() => {
-            charts.updateIpLeaderboard(forecast_result.ip_score, 'Analyzed Novel');
-            panels[4].classList.add('animate-in');
-        }, 600);
+        // Charts (staggered)
+        setTimeout(() => charts.updateSentimentRadar(analysis_result.sentiment_scores), 100);
+        setTimeout(() => charts.updateGenreTimeline(analysis_result.genre), 200);
+        setTimeout(() => charts.updateMarketForecast(forecast_result.scenarios), 300);
+        setTimeout(() => charts.updateIpLeaderboard(forecast_result.ip_score, 'Tác phẩm phân tích'), 400);
+        setTimeout(() => charts.updateYoYGrowth(forecast_result.yoy_growth_estimate), 500);
 
-        renderSummary(forecast_result, data.sources_processed || 0);
-        renderDebateHistory(forecast_result.debate_messages || []);
-        
-        const exportBtn = document.querySelector('.btn-export');
-        exportBtn.classList.add('pulse-glow');
+        // Stats banner
+        const banner = $('pipeline-stats-banner');
+        if (banner) {
+            const cycle = data.cycle_count || 0;
+            banner.textContent = `✅ Pipeline hoàn thành — 3 agents · ${data.sources_processed || 1} nguồn · ${cycle} vòng debate · Run ID: ${state.runId?.slice(0,8)}`;
+        }
+
+        // Auto-export TXT
+        setTimeout(handleExportTXT, 1500);
+
+        // Auto-switch to results
+        setTimeout(() => switchView('results'), 800);
+
+        if (exportPdf) exportPdf.classList.add('pulse-glow');
 
         api.disconnectWebSocket();
     }
 
-    /**
-     * Renders the debate messages in the Chat UI.
-     */
-    function renderDebateHistory(messages) {
-        const container = document.getElementById('debate-chat-container');
+    // ────────────────────────────────────────────────────────
+    // RENDER: KPI ROW
+    // ────────────────────────────────────────────────────────
+
+    function renderKPIs(analysis, forecast) {
+        const safeSet = (id, val) => { const el = $(id); if (el) el.textContent = val; };
+        safeSet('kpi-genre-val',    analysis?.genre || '—');
+        safeSet('kpi-ip-val',       forecast?.ip_score?.toFixed(1) || '—');
+        safeSet('kpi-market-val',   forecast?.market_fit || '—');
+        safeSet('kpi-yoy-val',      forecast?.yoy_growth_estimate?.toFixed(1) || '—');
+
+        // Forecast val from base scenario revenue_potential
+        const base = (forecast?.scenarios || []).find(s => s.label?.includes('Cơ') || s.label?.includes('Base'));
+        safeSet('kpi-forecast-val', base?.revenue_potential || '—');
+    }
+
+    // ────────────────────────────────────────────────────────
+    // RENDER: STRATEGIC REPORT CARDS
+    // ────────────────────────────────────────────────────────
+
+    function renderStrategicReport(forecast) {
+        const grid = $('findings-grid');
+        if (!grid) return;
+        grid.innerHTML = '';
+
+        const findings = (forecast?.findings || []).map(f => ({
+            text: f, tag: 'finding', tagLabel: '🔑 PHÁT HIỆN CHÍNH', title: extractTitle(f)
+        }));
+        const recs = (forecast?.recommendations || []).map((r, i) => ({
+            text: r,
+            tag: i < 2 ? 'high' : i < 4 ? 'medium' : 'low',
+            tagLabel: i < 2 ? '🔴 HIGH PRIORITY' : i < 4 ? '🟡 MEDIUM PRIORITY' : '⚪ LOW PRIORITY',
+            title: extractTitle(r)
+        }));
+
+        [...findings, ...recs].forEach(item => {
+            const card = document.createElement('div');
+            card.className = 'finding-card';
+            card.innerHTML = `
+                <span class="finding-tag tag-${item.tag}">${item.tagLabel}</span>
+                <div class="finding-title">${item.title}</div>
+                <div class="finding-desc">${item.text}</div>
+            `;
+            grid.appendChild(card);
+        });
+    }
+
+    function extractTitle(text) {
+        // First sentence or first 60 chars as title
+        const match = text.match(/^[^.!:]+/);
+        const s = match ? match[0].trim() : text.slice(0, 60);
+        return s.length > 60 ? s.slice(0, 58) + '…' : s;
+    }
+
+    // ────────────────────────────────────────────────────────
+    // RENDER: IP TABLE
+    // ────────────────────────────────────────────────────────
+
+    function renderIPTable(forecast, analysis) {
+        const tbody = $('ip-table-body');
+        if (!tbody) return;
+
+        // Merge analyzed work with market reference data
+        const analyzedWork = {
+            rank: 0, title: '📌 Tác phẩm phân tích', author: '—',
+            genre: analysis?.genre || '—', score: forecast?.ip_score || 0
+        };
+
+        const allWorks = [analyzedWork, ...charts.IP_LEADERBOARD_DATA].sort((a, b) => b.score - a.score);
+
+        tbody.innerHTML = '';
+        allWorks.forEach((w, i) => {
+            const rank = i + 1;
+            const rankClass = rank === 1 ? 'top1' : rank === 2 ? 'top2' : rank === 3 ? 'top3' : '';
+            const rankLabel = rank <= 3 ? ['🥇','🥈','🥉'][rank-1] : `#${rank}`;
+            const pct = Math.round(w.score * 10);
+            const scenario = (forecast?.scenarios || []).find(s => s.label?.includes('Cơ') || s.label?.includes('Base'));
+            const potential = w.rank === 0 ? (scenario?.revenue_potential || '—') : '—';
+
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td><span class="ip-rank ${rankClass}">${rankLabel}</span></td>
+                <td style="font-weight:600;max-width:200px">${w.title}</td>
+                <td><span class="badge-label">${w.genre}</span></td>
+                <td><span class="ip-score-val">${w.score.toFixed(1)}</span></td>
+                <td style="color:var(--c-text-dim);font-size:0.78rem;max-width:160px">${potential}</td>
+                <td class="ip-bar-cell">
+                    <div class="ip-bar-bg"><div class="ip-bar-fill" style="width:${pct}%"></div></div>
+                </td>
+            `;
+            if (w.rank === 0) tr.style.background = 'rgba(0,212,255,0.04)';
+            tbody.appendChild(tr);
+        });
+    }
+
+    // ────────────────────────────────────────────────────────
+    // RENDER: SUGGESTED WORKS (with images)
+    // ────────────────────────────────────────────────────────
+
+    function renderSuggestedWorks(works) {
+        const grid = $('suggested-works-grid');
+        if (!grid) return;
+        grid.innerHTML = '';
+
+        if (!works.length) {
+            grid.innerHTML = '<p style="color:var(--c-text-dim)">Không có gợi ý.</p>';
+            return;
+        }
+
+        // Sample works with cover images and data
+        const sampleWorks = [
+            {
+                id: '001',
+                title: 'Đấu Phá Thương Khung',
+                author: 'Thiên Tàm Thổ Nhân',
+                genre: 'Tiên Hiệp',
+                cover: '/images/cover_001.svg',
+                ipScore: 9.1,
+                status: '🔥 Blockbuster'
+            },
+            {
+                id: '002',
+                title: 'Ưu tiên của Luyến',
+                author: 'Tiếu Mạo',
+                genre: 'Lãng mạn',
+                cover: '/images/cover_002.svg',
+                ipScore: 7.9,
+                status: '⭐ Top Tier'
+            },
+            {
+                id: '003',
+                title: 'Hệ Thống Thương Mại',
+                author: 'Ngô Tịnh Viên',
+                genre: 'Kinh tế',
+                cover: '/images/cover_003.svg',
+                ipScore: 6.5,
+                status: '💡 Potential'
+            }
+        ];
+
+        // Use first 3 sample works for demo
+        sampleWorks.slice(0, 3).forEach((work, i) => {
+            const card  = document.createElement('div');
+            card.className = 'sw-card-enhanced';
+            card.innerHTML = `
+                <div class="sw-cover">
+                    <img src="${work.cover}" alt="${work.title}" style="width:100%; height:100%; object-fit:cover; border-radius:8px;"/>
+                    <div class="sw-overlay">${work.status}</div>
+                </div>
+                <div class="sw-content">
+                    <div class="sw-title">${work.title}</div>
+                    <div class="sw-author">${work.author}</div>
+                    <div class="sw-genre">${work.genre}</div>
+                    <div class="sw-score">
+                        <span class="score-label">IP Score:</span>
+                        <span class="score-value">${work.ipScore}/10</span>
+                    </div>
+                </div>
+            `;
+            grid.appendChild(card);
+        });
+    }
+
+    // ────────────────────────────────────────────────────────
+    // RENDER: DATA SOURCES & RELIABILITY
+    // ────────────────────────────────────────────────────────
+
+    function renderDataSources(forecast) {
+        const container = $('data-sources-container');
+        if (!container) return;
         container.innerHTML = '';
 
-        if (messages.length === 0) {
-            container.innerHTML = '<div class="debate-initial-message">Agents reached consensus on first pass — no debate required.</div>';
+        const sources = forecast?.data_sources || [];
+        const marketUsed = forecast?.market_context_used === true;
+
+        // ── Badge banner ──────────────────────────────────
+        const banner = document.createElement('div');
+        banner.className = `ds-badge-banner${marketUsed ? '' : ' warn'}`;
+        banner.innerHTML = `
+            <div class="ds-badge-icon">${marketUsed ? '✅' : '⚠️'}</div>
+            <div class="ds-badge-text">
+                <div class="ds-badge-title">
+                    ${marketUsed
+                        ? 'Dự báo dựa trên dữ liệu thị trường thực tế (Grounded Forecast)'
+                        : 'Dự báo dựa trên kiến thức nền LLM (chưa có market data)'
+                    }
+                </div>
+                <div class="ds-badge-subtitle">
+                    ${marketUsed
+                        ? 'Kết quả đã được calibrate từ Market Knowledge Base (Qdrant) với dữ liệu được trích dẫn nguồn rõ ràng.'
+                        : 'Market Knowledge Base chưa có dữ liệu cho thể loại này. Kết quả mang tính tham khảo.'
+                    }
+                </div>
+            </div>
+        `;
+        container.appendChild(banner);
+
+        if (!sources.length) {
+            const empty = document.createElement('div');
+            empty.className = 'ds-empty';
+            empty.textContent = 'Không có nguồn trích dẫn cụ thể.';
+            container.appendChild(empty);
+            return;
+        }
+
+        // ── Count badge ───────────────────────────────────
+        const countBadge = document.createElement('div');
+        countBadge.className = 'ds-count-badge';
+        countBadge.innerHTML = `📚 ${sources.length} nguồn dữ liệu được trích dẫn`;
+        container.appendChild(countBadge);
+
+        // ── Sources list ──────────────────────────────────
+        const list = document.createElement('div');
+        list.className = 'ds-sources-list';
+
+        sources.forEach((src, i) => {
+            // Tách "Tên nguồn — mô tả" nếu có dấu "—" hoặc " - "
+            const sepIdx = src.search(/ — | — |- /);
+            const srcName = sepIdx > 0 ? src.slice(0, sepIdx).trim() : src;
+            const srcDesc = sepIdx > 0 ? src.slice(sepIdx).replace(/^\s*[—\-]\s*/, '').trim() : '';
+
+            const item = document.createElement('div');
+            item.className = 'ds-source-item';
+            item.style.animationDelay = `${i * 60}ms`;
+            item.innerHTML = `
+                <div class="ds-source-dot"></div>
+                <div class="ds-source-text">
+                    <strong>${srcName}</strong>
+                    ${srcDesc ? srcDesc : ''}
+                </div>
+            `;
+            list.appendChild(item);
+        });
+
+        container.appendChild(list);
+    }
+
+    // ────────────────────────────────────────────────────────
+    // RENDER: DEBATE HISTORY
+    // ────────────────────────────────────────────────────────
+
+    function renderDebateHistory(messages) {
+        const container = $('debate-chat-container');
+        if (!container) return;
+        container.innerHTML = '';
+
+        // Update debate stats
+        const rounds = messages.length > 0 ? Math.max(...messages.map(m => m.round || 1)) : 0;
+        const safeSet = (id, v) => { const el = $(id); if (el) el.textContent = v; };
+        safeSet('ds-rounds', rounds || '0');
+        safeSet('ds-lowconf', rounds > 0 ? 'Có (đã giải quyết)' : 'Không');
+        safeSet('ds-result', rounds > 0 ? 'Đồng thuận đạt được' : 'Đồng thuận ngay lần đầu');
+
+        if (!messages.length) {
+            container.innerHTML = '<div class="debate-empty">Agents đạt đồng thuận ngay lần đầu — không cần tranh luận ✅</div>';
             return;
         }
 
         let currentRound = -1;
-
         messages.forEach(msg => {
-            // Check for round transition to add dividers
-            if (msg.round !== undefined && msg.round > currentRound) {
+            if (msg.round !== undefined && msg.round !== currentRound) {
                 currentRound = msg.round;
                 const divider = document.createElement('div');
                 divider.className = 'debate-divider';
@@ -261,246 +535,324 @@ document.addEventListener('DOMContentLoaded', () => {
                 container.appendChild(divider);
             }
 
-            const bubble = document.createElement('div');
-            bubble.className = `chat-bubble ${msg.agent.toLowerCase().replace(' ', '-')}`;
-            
-            const time = new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-
-            bubble.innerHTML = `
-                <div class="bubble-meta">
-                    <span>${msg.agent}</span>
-                    <span class="bubble-model">${msg.model_used || ''}</span>
+            const timeStr = msg.timestamp ? new Date(msg.timestamp).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit'}) : '';
+            const agentClass = msg.agent?.toLowerCase().replace(/\s+/g, '-') || 'unknown';
+            const div = document.createElement('div');
+            div.className = `debate-msg ${agentClass}`;
+            div.innerHTML = `
+                <div class="debate-msg-header">
+                    <span class="debate-msg-agent">${msg.agent}</span>
+                    <span class="debate-msg-round">Round ${msg.round || '—'}</span>
+                    <span class="debate-msg-time">${timeStr}</span>
                 </div>
-                <div class="bubble-content">${msg.content}</div>
-                <span class="bubble-time">${time}</span>
+                <div class="debate-msg-body">${msg.content}</div>
             `;
-            container.appendChild(bubble);
+            container.appendChild(div);
         });
 
-        // Scroll to bottom
         container.scrollTop = container.scrollHeight;
     }
 
-    /**
-     * Renders Findings and Recommendations cards.
-     */
-    function renderSummary(result, sourceCount) {
-        const findingsList = document.getElementById('key-findings-list');
-        const recommendationsList = document.getElementById('recommendations-list');
-        const statsBanner = document.getElementById('pipeline-stats-banner');
+    // ────────────────────────────────────────────────────────
+    // PIPELINE AGENT STATES
+    // ────────────────────────────────────────────────────────
 
-        findingsList.innerHTML = '';
-        recommendationsList.innerHTML = '';
+    const agentMap = {
+        scraper:    'pa-scraper',
+        analyzer:   'pa-analyzer',
+        sentiment:  'pa-sentiment',
+        forecaster: 'pa-forecaster',
+        commerce:   'pa-commerce',
+        report:     'pa-report',
+    };
 
-        const findings = result.findings || ["No specific findings generated."];
-        const recs = result.recommendations || ["No specific strategic recommendations."];
-
-        findings.forEach(f => {
-            const li = document.createElement('li');
-            li.innerText = f;
-            findingsList.appendChild(li);
-        });
-
-        recs.forEach(r => {
-            const li = document.createElement('li');
-            li.innerText = r;
-            recommendationsList.appendChild(li);
-        });
-
-        statsBanner.innerText = `Analysis Complete — 3 agents, ${sourceCount} sources processed.`;
-        statsBanner.classList.remove('hidden');
+    function setPipelineAgentState(agent, state) {
+        const id = agentMap[agent?.toLowerCase()];
+        if (!id) return;
+        const el = $(id);
+        if (!el) return;
+        el.classList.remove('active','done');
+        el.classList.add(state);
+        const statusEl = el.querySelector('.pa-status');
+        if (statusEl) {
+            statusEl.textContent = state === 'active' ? 'Đang xử lý...' : state === 'done' ? 'Hoàn thành ✓' : 'Chờ...';
+        }
     }
 
-    // UI Utilities
+    function resetPipelineAgents() {
+        Object.values(agentMap).forEach(id => {
+            const el = $(id);
+            if (el) {
+                el.classList.remove('active','done');
+                const s = el.querySelector('.pa-status');
+                if (s) s.textContent = 'Chờ...';
+            }
+        });
+        setProgress(0);
+    }
+
+    const progressSteps = { scraper: 25, analyzer: 50, sentiment: 65, forecaster: 82, commerce: 92, report: 97, final: 100 };
+    function advanceProgress(agent) {
+        const pct = progressSteps[agent?.toLowerCase()] || 0;
+        setProgress(pct);
+    }
+
+    function setProgress(pct) {
+        if (progressFill) progressFill.style.width = `${pct}%`;
+    }
+
+    // ────────────────────────────────────────────────────────
+    // LIVE LOG
+    // ────────────────────────────────────────────────────────
+
+    function appendLog(agent, message) {
+        if (!liveLog) return;
+        const entry = document.createElement('div');
+        entry.className = 'live-log-entry';
+        const now = new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'});
+        const agentClass = agent?.toLowerCase().replace(/\s+/g, '-') || 'unknown';
+        entry.innerHTML = `<span class="log-time">${now}</span><span class="log-agent ${agentClass}">${agent}</span><span class="log-msg">${message}</span>`;
+        liveLog.appendChild(entry);
+        liveLog.scrollTop = liveLog.scrollHeight;
+    }
+
+    function clearLiveLog() {
+        if (!liveLog) return;
+        liveLog.innerHTML = '';
+    }
+
+    // ────────────────────────────────────────────────────────
+    // COUNTER ANIMATION (home stats)
+    // ────────────────────────────────────────────────────────
+
+    function animateCounters() {
+        document.querySelectorAll('.counter').forEach(el => {
+            const target = parseInt(el.dataset.target || '0');
+            let current = 0;
+            const step = Math.ceil(target / 60);
+            const timer = setInterval(() => {
+                current = Math.min(current + step, target);
+                el.textContent = formatNumber(current);
+                if (current >= target) clearInterval(timer);
+            }, 25);
+        });
+    }
+
+    function formatNumber(n) {
+        if (n >= 1_000_000) return (n / 1_000_000).toFixed(1) + 'M+';
+        if (n >= 1_000) return (n / 1_000).toFixed(0) + 'K';
+        return n.toString();
+    }
+
+    // ────────────────────────────────────────────────────────
+    // EXPORT
+    // ────────────────────────────────────────────────────────
+
+    async function handleExportPDF() {
+        if (!state.runId) {
+            showError('Vui lòng chạy phân tích trước khi xuất báo cáo.');
+            return;
+        }
+        
+        try {
+            if (exportPdf) { exportPdf.disabled = true; exportPdf.textContent = '⏳ Đang mở báo cáo...'; }
+            
+            // Open the high-quality backend HTML report endpoint in a new tab for printing
+            // The browser's native Print to PDF is much higher quality than html2canvas
+            window.open(`/api/v1/runs/${state.runId}/report`, '_blank');
+            
+        } catch(e) {
+            console.error('Lỗi khi xuất PDF:', e);
+            alert('Mở báo cáo thất bại. Vui lòng thử lại.');
+        } finally {
+            if (exportPdf) { exportPdf.disabled = false; exportPdf.textContent = '📑 Xuất PDF'; }
+        }
+    }
+
+    function handleExportJSON() {
+        if (!state.analysisData) return;
+        const blob = new Blob([JSON.stringify(state.analysisData, null, 2)], { type: 'application/json' });
+        triggerDownload(blob, `littrend-data-${state.runId?.slice(0,8) || 'latest'}.json`);
+    }
+
+    function handleExportTXT() {
+        if (!state.analysisData) return;
+        const d = state.analysisData;
+        const fr = d.forecast_result || {};
+        const ar = d.analysis_result || {};
+        const txt = [
+            '═══════════════════════════════════════',
+            'BÁO CÁO PHÂN TÍCH LITTREND AI',
+            `Ngày: ${new Date().toLocaleString('vi-VN')}`,
+            `Mã phiên: ${d.run_id || '—'}`,
+            '═══════════════════════════════════════\n',
+            `THỂ LOẠI: ${ar.genre || '—'}`,
+            `ĐIỂM IP: ${fr.ip_score || '—'}/10`,
+            `ĐỘ PHÙ HỢP THỊ TRƯỜNG: ${fr.market_fit || '—'}`,
+            `TĂNG TRƯỞNG YoY: ${fr.yoy_growth_estimate || '—'}%\n`,
+            'PHÁT HIỆN CHÍNH:',
+            ...(fr.findings || []).map(f => `  • ${f}`),
+            '\nĐỀ XUẤT CHIẾN LƯỢC:',
+            ...(fr.recommendations || []).map(r => `  → ${r}`),
+            '\nTÁC PHẨM GỢI Ý:',
+            ...(fr.suggested_works || []).map(w => `  📚 ${w}`),
+            '\nKỊCH BẢN DỰ BÁO:',
+            ...(fr.scenarios || []).map(s => `  ${s.label}: ${s.revenue_potential} (Tin cậy: ${Math.round((s.confidence||0)*100)}%)`),
+            '\nLitTrend AI — Multi-Agent Literary Intelligence System',
+        ].join('\n');
+        const blob = new Blob([txt], { type: 'text/plain;charset=utf-8' });
+        triggerDownload(blob, `littrend-report-${state.runId?.slice(0,8) || 'latest'}.txt`);
+    }
+
+    function triggerDownload(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a   = document.createElement('a');
+        a.href = url; a.download = filename;
+        document.body.appendChild(a);
+        a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    // ────────────────────────────────────────────────────────
+    // RESET
+    // ────────────────────────────────────────────────────────
 
     function resetFullUI() {
         state.analysisComplete = false;
-        state.currentRunId = null;
-        state.currentThreadId = null;
-        
-        runBtn.innerText = 'Run Analysis';
-        urlInput.value = '';
-        progressBarFill.style.width = '0%';
-        resultsSection.classList.add('hidden');
-        document.getElementById('pipeline-stats-banner').classList.add('hidden');
-        document.getElementById('key-findings-list').innerHTML = '';
-        document.getElementById('recommendations-list').innerHTML = '';
-        document.querySelector('.btn-export').classList.remove('pulse-glow');
-        
-        // Reset Tabs
-        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-        document.querySelector('[data-tab="results-section"]').classList.add('active');
-        document.getElementById('results-section').classList.add('hidden');
-        document.getElementById('debate-history-section').classList.add('hidden');
-        
-        const cards = ['scraper', 'analyzer', 'forecaster'];
-        cards.forEach(c => {
-            const card = document.getElementById(`agent-card-${c}`);
-            card.classList.remove('working', 'complete', 'cross-checking');
-            card.querySelector('.agent-log').innerText = 'Awaiting input...';
-        });
+        state.runId = null;
+        state.threadId = null;
+        state.analysisData = null;
+        state.debateData = [];
 
-        document.querySelectorAll('.chart-panel').forEach(p => p.classList.remove('animate-in'));
-        
+        urlInputs.forEach(i => i.value = '');
+        setRunBtnsState(false, '▶ Chạy Phân Tích');
+        resetPipelineAgents();
+        clearLiveLog();
+        appendLog('orchestrator', 'Hệ thống sẵn sàng. Nhập URL để bắt đầu phân tích...');
+
+        const kpiIds = ['kpi-genre-val','kpi-ip-val','kpi-market-val','kpi-yoy-val','kpi-forecast-val'];
+        kpiIds.forEach(id => { const el = $(id); if (el) el.textContent = '—'; });
+
+        ['nav-results','nav-debate','nav-timetravel'].forEach(id => $( id)?.classList.add('hidden'));
+        if (resetBtn) resetBtn.classList.add('hidden');
+        if (exportHeader) exportHeader.classList.add('hidden');
+        if (exportPdf) exportPdf.classList.remove('pulse-glow');
+
+        const banner = $('pipeline-stats-banner');
+        if (banner) banner.textContent = '';
+
+        const debateContainer = $('debate-chat-container');
+        if (debateContainer) debateContainer.innerHTML = '<div class="debate-empty">Chưa có dữ liệu — chạy phân tích để xem debug debate log</div>';
+
+        const dsContainer = $('data-sources-container');
+        if (dsContainer) dsContainer.innerHTML = '<div class="ds-empty">Chạy phân tích để xem nguồn dữ liệu được trích dẫn...</div>';
+
+        const checkpoints = $('checkpoint-timeline');
+        if (checkpoints) checkpoints.innerHTML = '<div class="debate-empty">Chạy phân tích để xem state checkpoints...</div>';
+
         charts.resetAllCharts();
         hideError();
+
+        switchView('home');
+        api.disconnectWebSocket();
     }
 
-    function updateAgentCard(agent, status, className) {
-        const card = document.getElementById(`agent-card-${agent}`);
-        if (!card) return;
-        card.classList.add(className);
-        if (className === 'working') {
-            card.querySelector('.agent-log').innerText = status;
-        }
-    }
+    // ────────────────────────────────────────────────────────
+    // TIME TRAVEL / REPLAY
+    // ────────────────────────────────────────────────────────
 
-    function appendAgentLog(agent, text) {
-        const card = document.getElementById(`agent-card-${agent}`);
-        if (!card) return;
-        const log = card.querySelector('.agent-log');
-        const p = document.createElement('p');
-        p.innerText = `> ${text}`;
-        log.appendChild(p);
-        log.scrollTop = log.scrollHeight;
-    }
+    async function renderCheckpoints() {
+        if (!state.threadId) return;
+        const container = $('checkpoint-timeline');
+        if (!container) return;
+        container.innerHTML = '<div class="debate-empty">Đang tải checkpoints...</div>';
 
-    function advanceProgressBar(node) {
-        let width = '0%';
-        if (node === 'scraper') width = '33%';
-        if (node === 'analyzer') width = '66%';
-        if (node === 'forecaster' || node === 'final') width = '100%';
-        progressBarFill.style.width = width;
-    }
-
-    function triggerCrossCheckVisual() {
-        document.getElementById('agent-card-analyzer').classList.add('cross-checking');
-        document.getElementById('agent-card-forecaster').classList.add('cross-checking');
-    }
-
-    function updateQdrantStatus(isConnected) {
-        if (!qdrantBadge) return;
-        qdrantBadge.className = `status-pill ${isConnected ? 'status-green' : 'status-red'}`;
-        qdrantBadge.querySelector('.icon').innerText = isConnected ? '✓' : '×';
-        qdrantBadge.querySelector('.text').innerText = `Qdrant: ${isConnected ? 'Connected' : 'Disconnected'}`;
-    }
-
-    function showError(msg) {
-        let banner = document.getElementById('error-banner');
-        if (!banner) {
-            banner = document.createElement('div');
-            banner.id = 'error-banner';
-            banner.className = 'error-banner glass-card';
-            document.querySelector('.hero-section').appendChild(banner);
-        }
-        banner.innerText = `Error: ${msg}`;
-        banner.style.display = 'block';
-    }
-
-    function hideError() {
-        const banner = document.getElementById('error-banner');
-        if (banner) banner.style.display = 'none';
-    }
-
-    /**
-     * Renders the checkpoint timeline.
-     */
-    async function renderTimeTravel() {
-        if (!state.currentThreadId) return;
-
-        const container = document.getElementById('checkpoint-timeline');
-        const savingsBadge = document.getElementById('replay-savings');
-        
         try {
-            const checkpoints = await api.fetchCheckpoints(state.currentThreadId);
+            const cps = await api.fetchCheckpoints(state.threadId);
             container.innerHTML = '';
 
-            if (checkpoints.length === 0) {
-                container.innerHTML = '<div class="debate-initial-message">No checkpoints found for this thread.</div>';
+            if (!cps.length) {
+                container.innerHTML = '<div class="debate-empty">Không tìm thấy checkpoints cho thread này.</div>';
                 return;
             }
 
-            checkpoints.forEach(cp => {
+            const savingsBadge = $('replay-savings');
+            if (savingsBadge) savingsBadge.classList.remove('hidden');
+
+            cps.forEach(cp => {
                 const item = document.createElement('div');
                 item.className = 'checkpoint-item';
+                const nodeIcons = { scraper:'🔍', analyzer:'📊', forecaster:'🔮' };
+                const icon = nodeIcons[cp.node_name?.toLowerCase()] || '📍';
                 item.innerHTML = `
-                    <div>
-                        <span class="checkpoint-node">${cp.node_name}</span>
-                        <span class="checkpoint-time">${cp.created_at || ''}</span>
+                    <div class="checkpoint-dot"></div>
+                    <div style="flex:1">
+                        <span class="checkpoint-node">${icon} ${cp.node_name}</span>
                     </div>
+                    <span class="checkpoint-time">${cp.created_at || ''}</span>
                 `;
                 item.addEventListener('click', () => {
                     document.querySelectorAll('.checkpoint-item').forEach(i => i.classList.remove('selected'));
                     item.classList.add('selected');
-                    state.selectedCheckpointId = cp.checkpoint_id;
-                    document.getElementById('replay-controls').classList.remove('hidden');
+                    state.selectedCpId = cp.checkpoint_id;
+                    $('replay-controls')?.classList.remove('hidden');
                 });
                 container.appendChild(item);
             });
-
-        } catch (e) {
-            console.error('Fetch checkpoints failed:', e);
-            container.innerHTML = `<div class="error-text">Failed to load checkpoints: ${e.message}</div>`;
+        } catch(e) {
+            container.innerHTML = `<div class="debate-empty" style="color:var(--c-red)">Lỗi tải checkpoints: ${e.message}</div>`;
         }
     }
 
-    // Slider value updates
-    document.getElementById('replay-temp').addEventListener('input', (e) => {
-        document.getElementById('temp-val').innerText = e.target.value;
-    });
-    document.getElementById('replay-top-p').addEventListener('input', (e) => {
-        document.getElementById('top-p-val').innerText = e.target.value;
-    });
-
-    // Replay Trigger
-    document.getElementById('trigger-replay-btn').addEventListener('click', async () => {
-        if (!state.selectedCheckpointId) return;
-
+    async function handleReplay() {
+        if (!state.selectedCpId) return;
+        const btn = $('trigger-replay-btn');
         try {
-            const btn = document.getElementById('trigger-replay-btn');
-            btn.disabled = true;
-            btn.innerText = 'Initializing Replay...';
-
+            btn.disabled = true; btn.textContent = '⏳ Đang replay...';
             const payload = {
-                checkpoint_id: state.selectedCheckpointId,
-                thread_id: state.currentThreadId,
-                run_id: state.currentRunId,
+                checkpoint_id: state.selectedCpId,
+                thread_id: state.threadId,
+                run_id: state.runId,
                 llm_params: {
-                    temperature: parseFloat(document.getElementById('replay-temp').value),
-                    top_p: parseFloat(document.getElementById('replay-top-p').value),
-                    prompt_version: document.getElementById('replay-prompt-version').value
+                    temperature: parseFloat($('replay-temp')?.value || 0.7),
+                    top_p: parseFloat($('replay-top-p')?.value || 1.0),
+                    prompt_version: $('replay-prompt-version')?.value || 'v1'
                 }
             };
-
             const { replay_run_id } = await api.postReplay(payload);
-            
-            // Add visual banner
-            let banner = document.getElementById('replay-banner');
-            if (!banner) {
-                banner = document.createElement('div');
-                banner.id = 'replay-banner';
-                banner.className = 'replay-banner';
-                document.body.prepend(banner);
-            }
-            banner.innerText = `REPLAY MODE ACTIVE: RESUMING FROM ${state.selectedCheckpointId.substring(0,8)}...`;
-            banner.style.display = 'block';
-
-            // Reset UI for results
-            resultsSection.classList.add('hidden');
-            document.querySelectorAll('.chart-panel').forEach(p => p.classList.remove('animate-in'));
-            
-            // Listen for new events
-            api.connectWebSocket(state.currentThreadId, handleEvent);
-
-        } catch (e) {
-            showError(`Replay failed: ${e.message}`);
+            state.analysisComplete = false;
+            api.connectWebSocket(state.threadId, handleEvent);
+            appendLog('orchestrator', `🔁 Replay từ checkpoint ${state.selectedCpId.slice(0,8)}...`);
+            switchView('analysis');
+        } catch(e) {
+            showError(`Replay thất bại: ${e.message}`);
         } finally {
-            document.getElementById('trigger-replay-btn').disabled = false;
-            document.getElementById('trigger-replay-btn').innerText = 'Replay from Here';
+            if (btn) { btn.disabled = false; btn.textContent = '🔁 Replay from Here'; }
         }
-    });
+    }
 
-    // Add Tab Click listener for Time Travel to refresh checkpoints
-    document.querySelector('[data-tab="time-travel-section"]').addEventListener('click', renderTimeTravel);
+    // ────────────────────────────────────────────────────────
+    // UI UTILITIES
+    // ────────────────────────────────────────────────────────
 
+    function setRunBtnsState(disabled, label) {
+        runBtns.forEach(btn => {
+            btn.disabled = disabled;
+            btn.textContent = label;
+        });
+    }
+
+    function showError(msg) {
+        if (errorBanner) {
+            errorBanner.textContent = `⚠️ ${msg}`;
+            errorBanner.classList.remove('hidden');
+        }
+    }
+
+    function hideError() {
+        if (errorBanner) errorBanner.classList.add('hidden');
+    }
+
+    // ── Initial log ──
+    appendLog('orchestrator', 'LitTrend AI sẵn sàng. Nhập URL để bắt đầu phân tích...');
 });

@@ -1,5 +1,6 @@
 import logging
 from langchain_openai import ChatOpenAI
+from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.language_models.chat_models import BaseChatModel
 from backend.app.core.config import get_settings
 
@@ -12,34 +13,45 @@ TASK_SYNTHESIS = "synthesis"
 _frontier_model = None
 _slm_model = None
 
+def _create_model(model_name: str, temperature: float) -> BaseChatModel:
+    settings = get_settings()
+    
+    # Logic to route based on model name or available keys
+    if "gemini" in model_name.lower():
+        if not settings.GOOGLE_API_KEY:
+            raise ValueError("GOOGLE_API_KEY is missing but a Gemini model was requested.")
+        return ChatGoogleGenerativeAI(
+            model=model_name,
+            google_api_key=settings.GOOGLE_API_KEY,
+            temperature=temperature
+        )
+    else:
+        if not settings.OPENAI_API_KEY:
+            raise ValueError("OPENAI_API_KEY is missing but an OpenAI model was requested.")
+        return ChatOpenAI(
+            model=model_name,
+            api_key=settings.OPENAI_API_KEY,
+            temperature=temperature
+        )
+
 def get_model(task_type: str) -> BaseChatModel:
     """
     Returns the appropriate LLM client based on task type.
-    - extraction: SLM client (gpt-4o-mini)
-    - synthesis: Frontier LLM client (gpt-4o)
+    - extraction: SLM client (gemini-1.5-flash)
+    - synthesis: Frontier LLM client (gemini-1.5-pro)
     """
     global _frontier_model, _slm_model
     settings = get_settings()
     
     if task_type == TASK_SYNTHESIS:
         if _frontier_model is None:
-            _frontier_model = ChatOpenAI(
-                model=settings.FRONTIER_LLM_MODEL,
-                api_key=settings.OPENAI_API_KEY,
-                temperature=0.7
-            )
+            _frontier_model = _create_model(settings.FRONTIER_LLM_MODEL, 0.7)
             logger.info(f"Initialized Frontier LLM: {settings.FRONTIER_LLM_MODEL}")
         return _frontier_model
         
     elif task_type == TASK_EXTRACTION:
         if _slm_model is None:
-            # For this thesis setup, we use gpt-4o-mini as SLM standby
-            # In a real local setup, this could be ChatOllama
-            _slm_model = ChatOpenAI(
-                model=settings.SLM_MODEL,
-                api_key=settings.OPENAI_API_KEY,
-                temperature=0
-            )
+            _slm_model = _create_model(settings.SLM_MODEL, 0)
             logger.info(f"Initialized SLM: {settings.SLM_MODEL}")
         return _slm_model
     

@@ -1,3 +1,21 @@
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 /**
  * API Service for LitTrend AI
  * Handles REST calls and WebSocket streaming.
@@ -43,7 +61,7 @@ export function connectWebSocket(threadId, onEvent) {
 
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const wsUrl = `${protocol}//${window.location.host}/api/v1/ws/${threadId}`;
-    
+
     socket = new WebSocket(wsUrl);
 
     socket.onmessage = (event) => {
@@ -58,7 +76,7 @@ export function connectWebSocket(threadId, onEvent) {
     socket.onopen = () => console.log(`WebSocket connected: ${threadId}`);
     socket.onclose = () => console.log('WebSocket disconnected');
     socket.onerror = (error) => console.error('WebSocket error:', error);
-    
+
     return socket;
 }
 

@@ -107,7 +107,7 @@ async def _embed_and_store(chunks: list[str], run_id: str, url: str) -> None:
     vectors = await asyncio.to_thread(_embedder.encode, chunks)
     vectors_list = vectors.tolist() if hasattr(vectors, "tolist") else list(vectors)
     
-    # Prepare points with payload formatted strictly as per NFR7
+    # Prepare points with full chunk_text payload so retrieval has full context
     points = [
         models.PointStruct(
             id=i,
@@ -116,7 +116,8 @@ async def _embed_and_store(chunks: list[str], run_id: str, url: str) -> None:
                 "chunk_index": i,
                 "source_url": url,
                 "run_id": run_id,
-                "chunk_text_preview": chunk[:100]  # preview = first 100 chars only
+                "chunk_text": chunk,                # full text — DO NOT truncate
+                "chunk_text_preview": chunk[:100],  # preview kept for UI display only
             }
         )
         for i, (chunk, vector) in enumerate(zip(chunks, vectors_list))
@@ -155,12 +156,13 @@ async def retrieve(query: str, run_id: str, top_k: int = 5) -> list[str]:
     query_vector = await asyncio.to_thread(_embedder.encode, query)
     query_vector_list = query_vector.tolist() if hasattr(query_vector, "tolist") else list(query_vector)
     
-    search_result = await client.search(
+    search_result = await client.query_points(
         collection_name=collection_name,
-        query_vector=query_vector_list,
+        query=query_vector_list,
         limit=top_k
     )
     
     await client.close()
     
-    return [hit.payload.get("chunk_text_preview", "") for hit in search_result]
+    # Return full chunk_text so agents receive complete context, not just 100-char preview
+    return [hit.payload.get("chunk_text", hit.payload.get("chunk_text_preview", "")) for hit in search_result.points]

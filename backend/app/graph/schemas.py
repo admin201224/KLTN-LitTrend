@@ -20,6 +20,7 @@ class ScenarioForecast(BaseModel):
     revenue_potential: str = Field(..., description="E.g., High ($2M+ advance potential)")
     confidence: float = Field(..., description="Score 0.0-1.0")
     rationale: str = Field(..., description="Why this scenario was chosen")
+    projections: List[float] = Field(..., description="5 numeric values representing estimated value growth over 5 years")
 
 class ForecastResult(BaseModel):
     scenarios: List[ScenarioForecast] = Field(..., description="Exactly 3 items")
@@ -28,6 +29,16 @@ class ForecastResult(BaseModel):
     ip_score: float = Field(..., description="0.0-10.0 overall IP potential score")
     market_fit: str = Field(..., description="Market fit assessment")
     yoy_growth_estimate: float = Field(..., description="Percentage, e.g. 12.5")
+    suggested_works: List[str] = Field(default_factory=list, description="3-5 similar novels/works with high potential")
+    # Market data grounding fields
+    data_sources: List[str] = Field(
+        default_factory=list,
+        description="Cited data sources used in this forecast (e.g. 'China Literature Group Annual Report 2024')"
+    )
+    market_context_used: bool = Field(
+        False,
+        description="True if real market data from knowledge base was used in this forecast"
+    )
 
 class DebateMessage(BaseModel):
     agent: str = Field(..., description="forecaster | analyzer")

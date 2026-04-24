@@ -10,6 +10,7 @@ dependencies = [
     "fastapi>=0.135.3",
     "httpx>=0.28.1",
     "langchain-openai>=0.3.7",
+    "langchain-google-genai>=2.0.11",
     "langchain-qdrant>=1.1.0",
     "langgraph>=1.1.6",
     "langgraph-checkpoint-sqlite>=3.0.3",

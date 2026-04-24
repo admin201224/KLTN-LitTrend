@@ -3,5 +3,6 @@
     "python.terminal.activateEnvInCurrentTerminal": true,
     "python.analysis.extraPaths": [
         "./backend"
-    ]
+    ],
+    "python.terminal.useEnvFile": true
 }
