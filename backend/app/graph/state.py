@@ -34,6 +34,12 @@ class AnalysisState(TypedDict, total=False):
     # Accumulated token usage metrics (e.g. {"prompt_tokens": 100, ...}).
     token_counts: dict[str, int] | None 
     
+    # Confidence level for debate loop ('high' or 'low')
+    confidence_level: str | None
+    
+    # Flag to break out of debate
+    consensus_reached: bool | None
+    
     # The main AI model used for the analysis (e.g., "gemini-1.5-pro").
     model_used: str | None 
     

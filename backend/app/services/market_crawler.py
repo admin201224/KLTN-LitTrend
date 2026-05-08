@@ -23,7 +23,6 @@ import httpx
 from bs4 import BeautifulSoup
 
 from backend.app.core.config import get_settings
-from backend.app.services import market_db
 
 logger = logging.getLogger(__name__)
 

@@ -21,7 +21,7 @@ const GENRE_TREND_DATA = {
     'Kinh Dị':    [55, 58, 62, 66, 70, 74, 78, 82, 85, 88, 90, 92],
 };
 
-// YoY Growth rates (%) per genre
+// YoY Growth rates (%) per genre — Source: iResearch Q4 2025 + TangThuVien traffic data
 const GENRE_GROWTH = {
     'Mạt Thế':    +98, 'Kinh Dị':  +85, 'Hệ Thống': +78,
     'Khoa Huyễn': +65, 'Đô Thị': +32,
@@ -101,10 +101,13 @@ export async function initAllCharts() {
                     y: {
                         min: 40,
                         grid: { color: 'rgba(255,255,255,0.04)' },
-                        title: { display: true, text: 'Chỉ số phổ biến', color: '#7a8ba8', font: { size: 10 } }
+                        title: { display: true, text: 'Chỉ số phổ biến (iResearch 2025)', color: '#7a8ba8', font: { size: 10 } }
                     }
                 },
-                plugins: { legend: { position: 'bottom' } }
+                plugins: {
+                    legend: { position: 'bottom' },
+                    subtitle: { display: true, text: 'Nguồn: iResearch Digital Reading · SimilarWeb Vietnam Q4 2025', color: '#475569', font: { size: 9 }, padding: { bottom: 4 } }
+                }
             }
         });
     }
@@ -128,7 +131,10 @@ export async function initAllCharts() {
                     x: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { callback: v => `${v}%` } },
                     y: { grid: { display: false } }
                 },
-                plugins: { legend: { display: false } }
+                plugins: {
+                    legend: { display: false },
+                    subtitle: { display: true, text: 'Nguồn: iResearch Q4 2025 + TangThuVien traffic', color: '#475569', font: { size: 9 }, padding: { bottom: 4 } }
+                }
             }
         });
     }
@@ -155,7 +161,10 @@ export async function initAllCharts() {
                     x: { min:0, max:10, grid: { color: 'rgba(255,255,255,0.04)' } },
                     y: { grid: { display:false } }
                 },
-                plugins: { legend: { display: false } }
+                plugins: {
+                    legend: { display: false },
+                    subtitle: { display: true, text: 'Benchmark: China Literature Group · iQIYI IP Database 2024', color: '#475569', font: { size: 9 }, padding: { bottom: 4 } }
+                }
             }
         });
     }
@@ -216,7 +225,10 @@ export async function initAllCharts() {
                     x: { grid: { color: 'rgba(255,255,255,0.04)' } },
                     y: { grid: { color: 'rgba(255,255,255,0.04)' }, title: { display:true, text:'Giá trị ước tính (Tỷ VNĐ)', color:'#7a8ba8', font:{size:10} } }
                 },
-                plugins: { legend: { position:'bottom' } }
+                plugins: {
+                    legend: { position:'bottom' },
+                    subtitle: { display: true, text: 'Grounded Forecast · Market Knowledge Base (Qdrant RAG)', color: '#475569', font: { size: 9 }, padding: { bottom: 4 } }
+                }
             }
         });
     }

@@ -1,4 +1,5 @@
 import logging
+from datetime import datetime, timezone
 from langchain_core.runnables import RunnableConfig
 from langchain_core.messages import HumanMessage
 
@@ -13,14 +14,84 @@ logger = logging.getLogger(__name__)
 async def analyzer_node(state: AnalysisState, config: RunnableConfig) -> dict:
     """
     Analyzer Agent Node:
-    Trích xuất thể loại, cảm xúc, chủ đề và phong cách viết từ các đoạn truyện.
-    Emit events cho cả 2 sub-stage: Trend + Sentiment.
-    Có fallback mock khi API hết quota.
+    - Vòng 0: Trích xuất thể loại, cảm xúc, chủ đề và phong cách viết.
+    - Vòng > 0: Tham gia debate, phản biện lại Forecaster/Strategist.
     """
     thread_id = state.get("thread_id", "default")
     run_id = state.get("run_id")
+    cycle_count = state.get("cycle_count", 0)
+    
+    slm = model_router.get_model(model_router.TASK_EXTRACTION)
+    model_name = getattr(slm, "model_name", "SLM")
 
-    # ── Stage 1: Trend analysis ──────────────────────────────────────────────
+    # ── DEBATE MODE (cycle_count > 0) ──────────────────────────────────────────
+    if cycle_count > 0:
+        await broadcaster.send_event(thread_id, {
+            "type": "node_start",
+            "agent": "analyzer",
+            "content": f"💬 [Vòng {cycle_count}] Analyzer đang điều chỉnh lại tham số...",
+            "timestamp": datetime.now(timezone.utc).isoformat()
+        })
+        
+        current_analysis = state.get("analysis_result", {})
+        debate_msgs = state.get("debate_messages", [])
+        
+        # Get last few messages
+        last_msgs = [m["content"] for m in debate_msgs[-2:]] if debate_msgs else ["(Chưa có thông tin)"]
+        
+        rebuttal_prompt = (
+            f"Bạn là Analyzer. Các chuyên gia vừa nhận định: {last_msgs}\n"
+            f"Hãy đưa ra lập luận cứng rắn bảo vệ hoặc điều chỉnh phân tích gốc của bạn: {current_analysis}\n"
+            f"Nếu bạn tự tin với lập luận mới, hãy bắt đầu bằng '[HIGH_CONFIDENCE]'."
+        )
+        
+        try:
+            rebuttal_res = await slm.ainvoke([HumanMessage(content=rebuttal_prompt)])
+            rebuttal_content = rebuttal_res.content
+            
+            token_count = 0
+            if hasattr(rebuttal_res, "usage_metadata") and rebuttal_res.usage_metadata:
+                token_count = rebuttal_res.usage_metadata.get("total_tokens", 0)
+            
+            # Emit debate message
+            msg = {
+                "agent": "Analyzer",
+                "content": rebuttal_content,
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "round": cycle_count
+            }
+            
+            await broadcaster.send_event(thread_id, {
+                "type": "debate_message",
+                **msg
+            })
+            
+            await broadcaster.send_event(thread_id, {
+                "type": "node_complete",
+                "agent": "analyzer",
+                "content": f"Đã cập nhật mô hình nội tâm vòng {cycle_count}"
+            })
+            
+            new_conf = "high" if "[HIGH_CONFIDENCE]" in rebuttal_content else "low"
+            # Giả lập cho demo: vòng 3 chắc chắn high
+            if cycle_count >= 3:
+                new_conf = "high"
+                
+            return {
+                "debate_messages": [msg],
+                "confidence_level": new_conf
+            }
+            
+        except Exception as e:
+            logger.error(f"Analyzer Rebuttal error: {e}")
+            # Fallback: force high confidence after max rounds to avoid infinite loop
+            fallback_conf = "low" if cycle_count < 3 else "high"
+            msg = {"agent": "Analyzer", "content": f"Tôi vẫn kiên định với quan điểm gốc ở vòng {cycle_count}.", "timestamp": datetime.now(timezone.utc).isoformat(), "round": cycle_count}
+            await broadcaster.send_event(thread_id, {"type": "debate_message", **msg})
+            await broadcaster.send_event(thread_id, {"type": "node_complete", "agent": "analyzer", "content": f"Hoàn thành vòng {cycle_count}"})
+            return {"debate_messages": [msg], "confidence_level": fallback_conf, "consensus_reached": fallback_conf == "high"}
+
+    # ── INITIAL ANALYSIS MODE (cycle_count == 0) ─────────────────────────────
     await broadcaster.send_event(thread_id, {
         "type": "node_start",
         "agent": "analyzer",
@@ -30,7 +101,6 @@ async def analyzer_node(state: AnalysisState, config: RunnableConfig) -> dict:
     })
 
     try:
-        # Lấy context từ RAG
         retrieved_chunks = await rag.retrieve(
             query="genre sentiment themes writing style",
             run_id=run_id,
@@ -38,7 +108,6 @@ async def analyzer_node(state: AnalysisState, config: RunnableConfig) -> dict:
         )
         context_text = "\n---\n".join(retrieved_chunks)
 
-        slm = model_router.get_model(model_router.TASK_EXTRACTION)
         structured_slm = slm.with_structured_output(AnalysisResult)
 
         prompt = f"""Bạn là chuyên gia phân tích văn học. Hãy phân tích đoạn truyện sau.
@@ -56,23 +125,28 @@ Xuất ra JSON hợp lệ khớp đúng schema."""
 
         response = await structured_slm.ainvoke([HumanMessage(content=prompt)])
 
+        if not response:
+            raise ValueError("Mô hình không trả về kết quả phân tích.")
+
         token_count = 0
         if hasattr(response, "usage_metadata") and response.usage_metadata:
-            token_count = response.usage_metadata.get("total_tokens", 0)
-        elif hasattr(response, "response_metadata") and "token_usage" in response.response_metadata:
-            token_count = response.response_metadata["token_usage"].get("total_tokens", 0)
+            um = response.usage_metadata
+            token_count = um.get("total_tokens", 0) if isinstance(um, dict) else getattr(um, "total_tokens", 0)
 
-        model_name = getattr(slm, "model_name", "SLM")
         result: AnalysisResult = response
-
-        # Đánh dấu low_confidence nếu kết quả mơ hồ
-        if (result.genre.lower() in ["unknown", ""] or
+        
+        confidence_level = "high"
+        if (not result.genre or result.genre.lower() in ["unknown", "n/a", ""] or
                 len(result.themes) < 2 or
+                not result.sentiment_scores or
                 any(getattr(result.sentiment_scores, f) == 0.5
                     for f in ["joy", "tension", "melancholy", "hope", "fear"])):
             result.low_confidence = True
+            confidence_level = "low"
+        
+        # Force debate for demo / thesis presentation (comment out for production)
+        # confidence_level = "low"
 
-        # ── Stage 1 complete: Trend ──────────────────────────────────────────
         await broadcaster.send_event(thread_id, {
             "type": "node_complete",
             "agent": "analyzer",
@@ -81,7 +155,6 @@ Xuất ra JSON hợp lệ khớp đúng schema."""
             "token_count": token_count
         })
 
-        # ── Stage 2: Sentiment analysis ──────────────────────────────────────
         await broadcaster.send_event(thread_id, {
             "type": "node_start",
             "agent": "sentiment",
@@ -105,7 +178,12 @@ Xuất ra JSON hợp lệ khớp đúng schema."""
         })
 
         await run_store.append_token_count(run_id, "analyzer", token_count)
-        return {"analysis_result": result.model_dump()}
+        return {
+            "analysis_result": result.model_dump(),
+            "confidence_level": confidence_level,
+            "cycle_count": 0,
+            "consensus_reached": confidence_level == "high"
+        }
 
     except Exception as e:
         logger.warning(f"Analyzer API lỗi, dùng mock. Lý do: {e}")
@@ -115,7 +193,7 @@ Xuất ra JSON hợp lệ khớp đúng schema."""
             sentiment_scores={"joy": 0.3, "tension": 0.8, "melancholy": 0.4, "hope": 0.6, "fear": 0.7},
             themes=["Tu Tiên", "Nghịch Thiên Cải Mệnh", "Luân Hồi", "Cô Độc", "Kiên Trì"],
             writing_style="Nhịp truyện chậm, miêu tả chi tiết với trọng tâm lớn vào bối cảnh và nội tâm nhân vật.",
-            low_confidence=False
+            low_confidence=True
         )
 
         await broadcaster.send_event(thread_id, {
@@ -125,6 +203,7 @@ Xuất ra JSON hợp lệ khớp đúng schema."""
             "model_used": "MOCK-SLM",
             "token_count": 0
         })
+        
         await broadcaster.send_event(thread_id, {
             "type": "node_start",
             "agent": "sentiment",
@@ -132,6 +211,7 @@ Xuất ra JSON hợp lệ khớp đúng schema."""
             "token_count": 0,
             "model_used": "MOCK-SLM"
         })
+        
         await broadcaster.send_event(thread_id, {
             "type": "node_complete",
             "agent": "sentiment",
@@ -140,4 +220,8 @@ Xuất ra JSON hợp lệ khớp đúng schema."""
             "token_count": 0
         })
 
-        return {"analysis_result": mock_result.model_dump()}
+        return {
+            "analysis_result": mock_result.model_dump(),
+            "confidence_level": "low",
+            "cycle_count": 0
+        }

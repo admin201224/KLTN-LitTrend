@@ -4,10 +4,11 @@ from uuid import uuid4
 from datetime import datetime, timezone
 import logging
 
-from backend.app.graph.graph import graph
 from backend.app.api.routes.analysis import LLMParams
 from backend.app.core.broadcaster import broadcaster
 from backend.app.services import run_store
+from langgraph.checkpoint.sqlite.aio import AsyncSqliteSaver
+from backend.app.graph.graph import create_graph
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -23,20 +24,22 @@ async def list_checkpoints(thread_id: str):
     """List all LangGraph checkpoints for a given thread."""
     config = {"configurable": {"thread_id": thread_id}}
     history = []
-    async for state in graph.aget_state_history(config):
-        node_name = "END"
-        if state.next:
-            node_name = state.next[0]
-        elif state.metadata and 'source' in state.metadata:
-            node_name = f"after_{state.metadata['source']}"
+    async with AsyncSqliteSaver.from_conn_string("data/checkpoints.db") as memory:
+        local_graph = create_graph().compile(checkpointer=memory)
+        async for state in local_graph.aget_state_history(config):
+            node_name = "END"
+            if state.next:
+                node_name = state.next[0]
+            elif state.metadata and 'source' in state.metadata:
+                node_name = f"after_{state.metadata['source']}"
 
-        history.append({
-            "checkpoint_id": state.config["configurable"].get("checkpoint_id"),
-            "thread_id": thread_id,
-            "node_name": node_name,
-            "created_at": state.metadata.get("step") if state.metadata else None,
-            "has_result": "analysis_result" in state.values and state.values["analysis_result"] is not None
-        })
+            history.append({
+                "checkpoint_id": state.config["configurable"].get("checkpoint_id"),
+                "thread_id": thread_id,
+                "node_name": node_name,
+                "created_at": state.created_at if hasattr(state, "created_at") else (f"Step {state.metadata.get('step')}" if state.metadata else None),
+                "has_result": "analysis_result" in state.values and state.values["analysis_result"] is not None
+            })
     return history
 
 @router.post("/replay")
@@ -51,7 +54,11 @@ async def replay_from_checkpoint(request: ReplayRequest, background_tasks: Backg
             "checkpoint_id": request.checkpoint_id
         }
     }
-    state = await graph.aget_state(config)
+    
+    async with AsyncSqliteSaver.from_conn_string("data/checkpoints.db") as memory:
+        local_graph = create_graph().compile(checkpointer=memory)
+        state = await local_graph.aget_state(config)
+        
     if not state.values:
         raise HTTPException(status_code=404, detail={"message": "Checkpoint not found", "code": "CHECKPOINT_NOT_FOUND"})
 
@@ -100,9 +107,11 @@ async def run_replay(thread_id: str, run_id: str, checkpoint_id: str, params: di
         # Resume execution
         # In replay, we often want to override params in the state
         # We can do this by updating the state before invoking
-        await graph.aupdate_state(config, {"llm_params": params})
-        
-        final_state = await graph.ainvoke(None, config=config)
+        async with AsyncSqliteSaver.from_conn_string("data/checkpoints.db") as memory:
+            local_graph = create_graph().compile(checkpointer=memory)
+            await local_graph.aupdate_state(config, {"llm_params": params})
+            
+            final_state = await local_graph.ainvoke(None, config=config)
         
         result_content = {
             "forecast_result": final_state.get("forecast_result"),

@@ -14,3 +14,18 @@ data/
 *.db
 *.sqlite3
 .env
+
+# Video files
+*.mp4
+*.webp
+
+# Temp scripts
+convert.py
+convert_video.py
+test_*.py
+
+# Word documents
+*.docx
+
+# Sample/report files
+MARKET_REPORT_SAMPLE.md

@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LitTrend AI - WebSocket Demo</title>
+</head>
+<body>
+
+<div class="dashboard-container" style="background: #1e1e2f; color: #fff; padding: 20px; font-family: monospace;">
+    <h3>LitTrend AI - Multi-Agent Processing</h3>
+    
+    <div style="width: 100%; background: #333; border-radius: 5px; margin-bottom: 20px;">
+        <div id="progress-bar" style="width: 0%; height: 20px; background: linear-gradient(90deg, #00d4ff, #9d50bb); border-radius: 5px; transition: width 0.5s ease-in-out;"></div>
+    </div>
+
+    <div id="agent-logs" style="height: 300px; overflow-y: scroll; background: #000; padding: 15px; border: 1px solid #444; border-radius: 5px;">
+        <p style="color: #888;">// Đang chờ dữ liệu đầu vào...</p>
+    </div>
+    
+    <button onclick="startAnalysis()" style="margin-top: 15px; padding: 10px 20px; background: #00d4ff; border: none; cursor: pointer;">Chạy Phân Tích</button>
+</div>
+
+<script>
+    function startAnalysis() {
+        const logBox = document.getElementById("agent-logs");
+        const progressBar = document.getElementById("progress-bar");
+        
+        logBox.innerHTML = '<p style="color: #00d4ff;">> Kết nối tới Event Bus...</p>';
+        progressBar.style.width = "0%";
+
+        // Khởi tạo kết nối WebSocket tới backend
+        const ws = new WebSocket("ws://localhost:8000/ws/analyze");
+
+        ws.onopen = function() {
+            // Gửi URL tác phẩm cần phân tích
+            ws.send(JSON.stringify({ url: "https://tangthuvien.vn/truyen/ta-o-tu-tien-gioi" }));
+        };
+
+        // Lắng nghe sự kiện từ Backend gửi về
+        ws.onmessage = function(event) {
+            const data = JSON.parse(event.data);
+            
+            // 1. Cập nhật thanh tiến trình mượt mà
+            progressBar.style.width = data.progress + "%";
+
+            // 2. In Log ra màn hình với màu sắc phân biệt
+            const color = data.is_warning ? "#ff4444" : "#44ff44";
+            const logEntry = document.createElement("p");
+            logEntry.innerHTML = `<span style="color: ${color};">[${data.agent}]</span> ${data.message}`;
+            
+            logBox.appendChild(logEntry);
+            
+            // Tự động cuộn xuống dòng mới nhất
+            logBox.scrollTop = logBox.scrollHeight;
+        };
+
+        ws.onclose = function() {
+            logBox.innerHTML += '<p style="color: #888;">// Quá trình phân tích hoàn tất. Đóng luồng mạng.</p>';
+        };
+    }
+</script>
+
+</body>
+</html>

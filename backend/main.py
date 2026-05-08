@@ -76,6 +76,11 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="KLTN Backend", lifespan=lifespan)
 
+@app.get("/health")
+async def root_health():
+    """Root health check for Docker / load balancers."""
+    return {"status": "ok"}
+
 @app.middleware("http")
 async def no_cache_js_css(request: Request, call_next):
     """Prevent browser caching of JS/CSS during development."""

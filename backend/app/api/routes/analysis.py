@@ -1,16 +1,13 @@
 import hashlib
 import logging
-import asyncio
 from uuid import uuid4
 from datetime import datetime, timezone
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect, BackgroundTasks, HTTPException
+from fastapi import APIRouter, WebSocket, WebSocketDisconnect, BackgroundTasks
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, HttpUrl
 
-from backend.app.core.config import get_settings
 from backend.app.core.broadcaster import broadcaster
 from backend.app.services import run_store
-from backend.app.graph.graph import graph
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -27,6 +24,10 @@ class AnalyzeRequest(BaseModel):
 async def run_pipeline(thread_id: str, run_id: str, url: str, llm_params: dict):
     """Background task to execute the analysis pipeline."""
     try:
+        # Give WebSocket time to connect after the 202 response
+        import asyncio
+        await asyncio.sleep(0.5)
+
         # Immediate feedback to UI
         await broadcaster.send_event(thread_id, {
             "type": "agent_message",
@@ -62,6 +63,7 @@ async def run_pipeline(thread_id: str, run_id: str, url: str, llm_params: dict):
             "forecast_result": final_state.get("forecast_result"),
             "analysis_result": final_state.get("analysis_result"),
             "debate_messages": final_state.get("debate_messages"),
+            "cycle_count": final_state.get("cycle_count", 0),
             "run_id": run_id,
             "sources_processed": len(final_state.get("chunks", []))
         }

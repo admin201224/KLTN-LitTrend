@@ -1,12 +1,13 @@
 import json
 import sqlite3
+import urllib.parse
 from datetime import datetime, timezone
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import HTMLResponse, PlainTextResponse, FileResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse
 
-from backend.app.services import run_store
+from backend.app.services import run_store, rag
 
 router = APIRouter()
 
@@ -153,7 +154,106 @@ def _build_txt(run: dict, result: dict, tokens: dict) -> str:
     return "\n".join(lines)
 
 
-def _build_html(run: dict, result: dict, tokens: dict) -> str:
+def _build_quickchart_url(chart_config: dict) -> str:
+    """Encode a Chart.js config as a QuickChart.io image URL."""
+    config_str = json.dumps(chart_config, ensure_ascii=False)
+    encoded = urllib.parse.quote(config_str)
+    return f"https://quickchart.io/chart?w=480&h=260&bkg=white&c={encoded}"
+
+
+def _build_radar_chart_url(sentiment: dict) -> str:
+    """Build QuickChart radar chart URL for sentiment scores."""
+    labels = ["Vui Vẻ", "Kịch Tính", "Nỗi Buồn", "Hy Vọng", "Sợ Hãi"]
+    values = [
+        round((sentiment.get("joy", 0) or 0) * 100),
+        round((sentiment.get("tension", 0) or 0) * 100),
+        round((sentiment.get("melancholy", 0) or 0) * 100),
+        round((sentiment.get("hope", 0) or 0) * 100),
+        round((sentiment.get("fear", 0) or 0) * 100),
+    ]
+    config = {
+        "type": "radar",
+        "data": {
+            "labels": labels,
+            "datasets": [{
+                "label": "Cảm xúc",
+                "data": values,
+                "backgroundColor": "rgba(0,212,255,0.18)",
+                "borderColor": "#00d4ff",
+                "borderWidth": 2,
+                "pointBackgroundColor": "#9d50bb",
+                "pointRadius": 4
+            }]
+        },
+        "options": {
+            "plugins": {"legend": {"display": False}},
+            "scales": {"r": {"min": 0, "max": 100, "ticks": {"stepSize": 25}}}
+        }
+    }
+    return _build_quickchart_url(config)
+
+
+def _build_forecast_chart_url(scenarios: list) -> str:
+    """Build QuickChart line chart URL for 5-year forecast scenarios."""
+    years = ["Năm 1", "Năm 2", "Năm 3", "Năm 4", "Năm 5"]
+    colors = {"Lạc Quan": "#10b981", "Cơ Sở": "#0ea5e9", "Bi Quan": "#f43f5e"}
+    datasets = []
+    for s in scenarios:
+        proj = s.get("projections", [])
+        if not proj:
+            continue
+        label = s.get("label", "?")
+        color = next((v for k, v in colors.items() if k in label), "#9d50bb")
+        datasets.append({
+            "label": label,
+            "data": proj[:5],
+            "borderColor": color,
+            "backgroundColor": color.replace("#", "rgba(") + ",0.08)",
+            "borderWidth": 2,
+            "fill": False,
+            "tension": 0.4,
+            "pointRadius": 4
+        })
+    config = {
+        "type": "line",
+        "data": {"labels": years, "datasets": datasets},
+        "options": {
+            "plugins": {"legend": {"position": "top"}},
+            "scales": {
+                "y": {"title": {"display": True, "text": "Tỷ VNĐ"}}
+            }
+        }
+    }
+    return _build_quickchart_url(config)
+
+
+def _make_cover_svg(genre_val: str, ip_val, ip_pct: int, ip_color: str) -> str:
+    year = datetime.now(timezone.utc).year
+    return f"""<svg xmlns='http://www.w3.org/2000/svg' width='160' height='220' viewBox='0 0 160 220'>
+  <defs>
+    <linearGradient id='cg' x1='0' y1='0' x2='1' y2='1'>
+      <stop offset='0%' stop-color='#0d1420'/><stop offset='100%' stop-color='#1e1b4b'/>
+    </linearGradient>
+    <linearGradient id='ag' x1='0' y1='0' x2='1' y2='0'>
+      <stop offset='0%' stop-color='#00d4ff'/><stop offset='100%' stop-color='#9d50bb'/>
+    </linearGradient>
+  </defs>
+  <rect width='160' height='220' rx='8' fill='url(#cg)'/>
+  <rect x='0' y='0' width='160' height='4' rx='2' fill='url(#ag)'/>
+  <text x='80' y='58' text-anchor='middle' font-family='Inter,sans-serif' font-size='36' fill='url(#ag)'>📖</text>
+  <rect x='16' y='76' width='128' height='1' fill='rgba(255,255,255,0.1)'/>
+  <text x='80' y='100' text-anchor='middle' font-family='Inter,sans-serif' font-size='11' font-weight='700' fill='#e2e8f0'>{genre_val[:18]}</text>
+  <text x='80' y='118' text-anchor='middle' font-family='Inter,sans-serif' font-size='9' fill='#64748b'>PHÂN TÍCH THƯƠNG MẠI</text>
+  <rect x='16' y='130' width='128' height='1' fill='rgba(255,255,255,0.08)'/>
+  <text x='80' y='156' text-anchor='middle' font-family='Inter,sans-serif' font-size='28' font-weight='900' fill='{ip_color}'>{ip_val}</text>
+  <text x='80' y='170' text-anchor='middle' font-family='Inter,sans-serif' font-size='8' fill='#64748b'>IP SCORE / 10</text>
+  <rect x='20' y='182' width='120' height='8' rx='4' fill='rgba(255,255,255,0.08)'/>
+  <rect x='20' y='182' width='{ip_pct}' height='8' rx='4' fill='url(#ag)'/>
+  <text x='80' y='208' text-anchor='middle' font-family='Inter,sans-serif' font-size='7' fill='#475569'>LitTrend AI © {year}</text>
+</svg>"""
+
+
+def _build_html(run: dict, result: dict, tokens: dict, page_meta: dict | None = None) -> str:
     fr = result.get("forecast_result", {})
     ar = result.get("analysis_result", {})
     scenes = fr.get("scenarios", [])
@@ -161,6 +261,10 @@ def _build_html(run: dict, result: dict, tokens: dict) -> str:
     debate = result.get("debate_messages", [])
 
     sent = ar.get("sentiment_scores", {})
+    # Normalize: sent is always a plain dict from JSON
+    if not isinstance(sent, dict):
+        sent = {k: getattr(sent, k, 0) for k in ["joy","tension","melancholy","hope","fear"]}
+
     sent_rows = ""
     for k, v in sent.items():
         label = {"joy": "Vui Vẻ 😊", "tension": "Kịch Tính ⚡", "melancholy": "Nỗi Buồn 😢",
@@ -242,35 +346,30 @@ def _build_html(run: dict, result: dict, tokens: dict) -> str:
     if total_tok:
         token_rows += f"<tr style='font-weight:700;border-top:2px solid #e2e8f0'><td>TỔNG</td><td>{total_tok:,}</td></tr>"
 
-    # Cover image SVG (generated inline)
+    # ── Cover image: thực từ og:image → fallback về SVG ──
     genre_val = ar.get('genre', 'Novel')
     ip_val = fr.get('ip_score', 0)
     ip_pct = int(ip_val * 10) if ip_val else 0
     ip_color = '#10b981' if ip_val >= 8.5 else '#0ea5e9' if ip_val >= 7.0 else '#f59e0b'
-    cover_svg = f"""<svg xmlns='http://www.w3.org/2000/svg' width='160' height='220' viewBox='0 0 160 220'>
-  <defs>
-    <linearGradient id='cg' x1='0' y1='0' x2='1' y2='1'>
-      <stop offset='0%' stop-color='#0d1420'/>
-      <stop offset='100%' stop-color='#1e1b4b'/>
-    </linearGradient>
-    <linearGradient id='ag' x1='0' y1='0' x2='1' y2='0'>
-      <stop offset='0%' stop-color='#00d4ff'/>
-      <stop offset='100%' stop-color='#9d50bb'/>
-    </linearGradient>
-  </defs>
-  <rect width='160' height='220' rx='8' fill='url(#cg)'/>
-  <rect x='0' y='0' width='160' height='4' rx='2' fill='url(#ag)'/>
-  <text x='80' y='58' text-anchor='middle' font-family='Inter,sans-serif' font-size='36' fill='url(#ag)'>📖</text>
-  <rect x='16' y='76' width='128' height='1' fill='rgba(255,255,255,0.1)'/>
-  <text x='80' y='100' text-anchor='middle' font-family='Inter,sans-serif' font-size='11' font-weight='700' fill='#e2e8f0'>{genre_val[:18]}</text>
-  <text x='80' y='118' text-anchor='middle' font-family='Inter,sans-serif' font-size='9' fill='#64748b'>PHÂN TÍCH THƯƠNG MẠI</text>
-  <rect x='16' y='130' width='128' height='1' fill='rgba(255,255,255,0.08)'/>
-  <text x='80' y='156' text-anchor='middle' font-family='Inter,sans-serif' font-size='28' font-weight='900' fill='{ip_color}'>{ip_val}</text>
-  <text x='80' y='170' text-anchor='middle' font-family='Inter,sans-serif' font-size='8' fill='#64748b'>IP SCORE / 10</text>
-  <rect x='20' y='182' width='120' height='8' rx='4' fill='rgba(255,255,255,0.08)'/>
-  <rect x='20' y='182' width='{ip_pct}' height='8' rx='4' fill='url(#ag)'/>
-  <text x='80' y='208' text-anchor='middle' font-family='Inter,sans-serif' font-size='7' fill='#475569'>LitTrend AI © {datetime.now(timezone.utc).year}</text>
-</svg>"""
+
+    real_cover_url = (page_meta or {}).get("cover_image", "")
+    page_title     = (page_meta or {}).get("title", "") or run.get("input_url", "").split("/")[-1]
+    page_site      = (page_meta or {}).get("site_name", "") or ""
+    page_desc      = (page_meta or {}).get("description", "")
+
+    if real_cover_url:
+        # Hiển thị ảnh bìa thực
+        cover_html = f"""<img src="{real_cover_url}" alt="Bìa truyện"
+          style="width:160px;height:220px;object-fit:cover;border-radius:8px;
+                 box-shadow:0 8px 32px rgba(0,0,0,0.5);display:block;"
+          onerror="this.style.display='none';document.getElementById('cover-fallback').style.display='block'" />
+        <div id="cover-fallback" style="display:none">{_make_cover_svg(genre_val, ip_val, ip_pct, ip_color)}</div>"""
+    else:
+        cover_html = f"<div id='cover-fallback'>{_make_cover_svg(genre_val, ip_val, ip_pct, ip_color)}</div>"
+
+    # ── QuickChart images ──
+    radar_url    = _build_radar_chart_url(sent) if sent else ""
+    forecast_url = _build_forecast_chart_url(scenes) if scenes else ""
 
     return f"""<!DOCTYPE html>
 <html lang="vi">
@@ -329,7 +428,7 @@ li{{padding:8px 8px 8px 28px;border-radius:6px;margin-bottom:5px;position:relati
 <body>
 <div class="page">
   <div class="hdr">
-    <div class="hdr-cover">{cover_svg}</div>
+    <div class="hdr-cover">{cover_html}</div>
     <div class="hdr-info">
       <div class="brand">
         <div class="logo">📊</div>
@@ -338,6 +437,8 @@ li{{padding:8px 8px 8px 28px;border-radius:6px;margin-bottom:5px;position:relati
       <div class="meta">
         <div>Mã phiên: <strong>{run.get('run_id','')[:8]}...</strong></div>
         <div>Thời gian: <strong>{created} UTC</strong></div>
+        {'<div style="grid-column:span 2"><strong style="color:#e2e8f0;font-size:0.88rem">' + page_title[:80] + '</strong><br><span style="font-size:0.72rem;color:#64748b">' + page_site + '</span></div>' if page_title else ''}
+        {'<div style="grid-column:span 2;font-size:0.75rem;color:#94a3b8;margin-top:4px">' + page_desc + '</div>' if page_desc else ''}
         <div style="grid-column:span 2">URL: <strong style="word-break:break-all">{run.get('input_url','—')}</strong></div>
       </div>
     </div>
@@ -352,13 +453,19 @@ li{{padding:8px 8px 8px 28px;border-radius:6px;margin-bottom:5px;position:relati
 
   <div class="section">
     <div class="st">😊 Phân tích Cảm xúc</div>
-    <table>{sent_rows}</table>
-    {'<div style="margin-top:10px;font-size:0.82rem"><strong>Phong cách:</strong> ' + ar.get('writing_style','') + '</div>' if ar.get('writing_style') else ''}
-    {'<div style="margin-top:8px">' + themes_html + '</div>' if themes_html else ''}
+    <div style="display:flex;gap:20px;align-items:flex-start;flex-wrap:wrap">
+      <div style="flex:1;min-width:200px">
+        <table>{sent_rows}</table>
+        {'<div style="margin-top:10px;font-size:0.82rem"><strong>Phong cách:</strong> ' + ar.get('writing_style','') + '</div>' if ar.get('writing_style') else ''}
+        {'<div style="margin-top:8px">' + themes_html + '</div>' if themes_html else ''}
+      </div>
+      {('<img src="' + radar_url + '" alt="Biểu đồ cảm xúc radar" style="width:240px;height:170px;object-fit:contain;border-radius:8px;border:1px solid #f1f5f9" loading="lazy">') if radar_url else ''}
+    </div>
   </div>
 
   <div class="section">
     <div class="st">🔮 Dự báo Thị trường — 3 Kịch bản (5 năm)</div>
+    {('<img src="' + forecast_url + '" alt="Biểu đồ dự báo 5 năm" style="width:100%;max-width:560px;height:auto;border-radius:8px;border:1px solid #e2e8f0;margin-bottom:14px;display:block" loading="lazy">') if forecast_url else ''}
     <div class="scenarios">{scenario_cards}</div>
   </div>
 
@@ -400,7 +507,15 @@ async def get_run_report_html(run_id: str):
         raise HTTPException(status_code=422, detail="Run has no result yet")
     result = json.loads(result_json)
     tokens = _get_token_counts_sync(run_id)
-    html = _build_html(run, result, tokens)
+    # Fetch real cover image and page metadata from the source URL
+    input_url = run.get("input_url", "")
+    page_meta = {}
+    if input_url:
+        try:
+            page_meta = await rag.fetch_page_metadata(input_url)
+        except Exception:
+            page_meta = {}
+    html = _build_html(run, result, tokens, page_meta)
     return HTMLResponse(content=html)
 
 

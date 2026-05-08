@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field
-from typing import List, Optional
+from typing import List
 
 class SentimentScores(BaseModel):
     joy: float = Field(..., description="Score 0.0-1.0 for joy")

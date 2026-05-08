@@ -8,17 +8,16 @@ import asyncio
 import logging
 from typing import Optional
 
-from sentence_transformers import SentenceTransformer
 from qdrant_client import AsyncQdrantClient
 from qdrant_client.http import models
 
 from backend.app.core.config import get_settings
 from backend.app.services import market_db
+from backend.app.services._embedder import get_embedder
 
 logger = logging.getLogger(__name__)
 
 MARKET_KB_COLLECTION = "market_kb"
-_embedder = SentenceTransformer("all-MiniLM-L6-v2")
 
 
 def _genre_normalize(genre: str) -> str:
@@ -41,6 +40,11 @@ def _genre_normalize(genre: str) -> str:
         "martial": "Kiếm Hiệp",
         "kinh dị": "Kinh Dị",
         "horror": "Kinh Dị",
+        "huyền huyễn": "Huyền Huyễn",
+        "fantasy": "Huyền Huyễn",
+        "mạt thế": "Mạt Thế",
+        "xuyên không": "Xuyên Không",
+        "trọng sinh": "Trọng Sinh"
     }
     g = genre.lower().strip()
     for k, v in mappings.items():
@@ -194,7 +198,7 @@ async def index_market_facts(genre: Optional[str] = None) -> int:
 
         genres_to_index = (
             [genre] if genre
-            else ["Tiên Hiệp", "Ngôn Tình", "Hệ Thống", "Đô Thị", "Kiếm Hiệp", "Kinh Dị"]
+            else ["Tiên Hiệp", "Ngôn Tình", "Hệ Thống", "Đô Thị", "Kiếm Hiệp", "Kinh Dị", "Huyền Huyễn", "Mạt Thế", "Xuyên Không", "Trọng Sinh"]
         )
 
         all_facts = []
@@ -217,7 +221,8 @@ async def index_market_facts(genre: Optional[str] = None) -> int:
             return 0
 
         texts = [f["text"] for f in all_facts]
-        vectors = await asyncio.to_thread(_embedder.encode, texts)
+        embedder = get_embedder()
+        vectors = await asyncio.to_thread(embedder.encode, texts)
         vectors_list = vectors.tolist() if hasattr(vectors, "tolist") else list(vectors)
 
         points = [
@@ -265,7 +270,8 @@ async def retrieve_market_context(genre: str, query: str = "", top_k: int = 8) -
         normalized_genre = _genre_normalize(genre)
         search_query = f"thị trường {normalized_genre} doanh thu tăng trưởng {query}".strip()
 
-        query_vector = await asyncio.to_thread(_embedder.encode, search_query)
+        embedder = get_embedder()
+        query_vector = await asyncio.to_thread(embedder.encode, search_query)
         query_vector_list = query_vector.tolist() if hasattr(query_vector, "tolist") else list(query_vector)
 
         result = await client.query_points(

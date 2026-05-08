@@ -7,15 +7,17 @@ logger = logging.getLogger(__name__)
 def init_tracing():
     """
     Initialize LangSmith tracing by setting the necessary environment variables.
-    Fails gracefully by logging a warning if the API key is not provided.
+    Explicitly disables tracing when key is missing to prevent 403 log spam.
     """
     settings = get_settings()
-    
-    if not settings.LANGSMITH_API_KEY:
-        logger.warning("LangSmith tracing disabled — set LANGSMITH_API_KEY to enable")
+
+    # Luôn tắt LangSmith nếu key không có hoặc là placeholder
+    if not settings.LANGSMITH_API_KEY or settings.LANGSMITH_API_KEY.startswith("lsv2_test"):
         os.environ["LANGCHAIN_TRACING_V2"] = "false"
+        os.environ.pop("LANGCHAIN_API_KEY", None)  # xóa khỏi env để LangChain không tự kết nối
+        logger.info("LangSmith tracing: disabled (no valid API key)")
         return
-        
+
     os.environ["LANGCHAIN_TRACING_V2"] = "true"
     os.environ["LANGCHAIN_ENDPOINT"] = "https://api.smith.langchain.com"
     os.environ["LANGCHAIN_API_KEY"] = settings.LANGSMITH_API_KEY
