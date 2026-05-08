@@ -22,14 +22,20 @@ async def analyzer_node(state: AnalysisState, config: RunnableConfig) -> dict:
     cycle_count = state.get("cycle_count", 0)
     
     slm = model_router.get_model(model_router.TASK_EXTRACTION)
-    model_name = getattr(slm, "model_name", "SLM")
+    model_name = model_router.get_model_name(model_router.TASK_EXTRACTION)
 
     # ── DEBATE MODE (cycle_count > 0) ──────────────────────────────────────────
     if cycle_count > 0:
+        # Debate mode: dùng model riêng biệt cho Analyzer (Gemini Flash, temp=0.3)
+        # Khác với Forecaster (GPT-4o, temp=0.7) → đảm bảo phản biện độc lập
+        debate_analyst = model_router.get_model(model_router.TASK_DEBATE_ANALYST)
+        debate_model_name = model_router.get_model_name(model_router.TASK_DEBATE_ANALYST)
+
         await broadcaster.send_event(thread_id, {
             "type": "node_start",
             "agent": "analyzer",
-            "content": f"💬 [Vòng {cycle_count}] Analyzer đang điều chỉnh lại tham số...",
+            "content": f"💬 [Vòng {cycle_count}] Analyzer ({debate_model_name}) đang điều chỉnh lại tham số...",
+            "model_used": debate_model_name,
             "timestamp": datetime.now(timezone.utc).isoformat()
         })
         
@@ -40,25 +46,26 @@ async def analyzer_node(state: AnalysisState, config: RunnableConfig) -> dict:
         last_msgs = [m["content"] for m in debate_msgs[-2:]] if debate_msgs else ["(Chưa có thông tin)"]
         
         rebuttal_prompt = (
-            f"Bạn là Analyzer. Các chuyên gia vừa nhận định: {last_msgs}\n"
+            f"Bạn là Analyzer Agent (dùng {debate_model_name}). Các chuyên gia từ mô hình khác vừa nhận định: {last_msgs}\n"
             f"Hãy đưa ra lập luận cứng rắn bảo vệ hoặc điều chỉnh phân tích gốc của bạn: {current_analysis}\n"
             f"Nếu bạn tự tin với lập luận mới, hãy bắt đầu bằng '[HIGH_CONFIDENCE]'."
         )
         
         try:
-            rebuttal_res = await slm.ainvoke([HumanMessage(content=rebuttal_prompt)])
+            rebuttal_res = await debate_analyst.ainvoke([HumanMessage(content=rebuttal_prompt)])
             rebuttal_content = rebuttal_res.content
             
             token_count = 0
             if hasattr(rebuttal_res, "usage_metadata") and rebuttal_res.usage_metadata:
                 token_count = rebuttal_res.usage_metadata.get("total_tokens", 0)
             
-            # Emit debate message
+            # Emit debate message — kèm model_used để UI hiển thị provider
             msg = {
                 "agent": "Analyzer",
                 "content": rebuttal_content,
                 "timestamp": datetime.now(timezone.utc).isoformat(),
-                "round": cycle_count
+                "round": cycle_count,
+                "model_used": debate_model_name
             }
             
             await broadcaster.send_event(thread_id, {
@@ -69,7 +76,8 @@ async def analyzer_node(state: AnalysisState, config: RunnableConfig) -> dict:
             await broadcaster.send_event(thread_id, {
                 "type": "node_complete",
                 "agent": "analyzer",
-                "content": f"Đã cập nhật mô hình nội tâm vòng {cycle_count}"
+                "content": f"Đã cập nhật mô hình nội tâm vòng {cycle_count}",
+                "model_used": debate_model_name
             })
             
             new_conf = "high" if "[HIGH_CONFIDENCE]" in rebuttal_content else "low"
@@ -86,9 +94,9 @@ async def analyzer_node(state: AnalysisState, config: RunnableConfig) -> dict:
             logger.error(f"Analyzer Rebuttal error: {e}")
             # Fallback: force high confidence after max rounds to avoid infinite loop
             fallback_conf = "low" if cycle_count < 3 else "high"
-            msg = {"agent": "Analyzer", "content": f"Tôi vẫn kiên định với quan điểm gốc ở vòng {cycle_count}.", "timestamp": datetime.now(timezone.utc).isoformat(), "round": cycle_count}
+            msg = {"agent": "Analyzer", "content": f"Tôi vẫn kiên định với quan điểm gốc ở vòng {cycle_count}.", "timestamp": datetime.now(timezone.utc).isoformat(), "round": cycle_count, "model_used": debate_model_name}
             await broadcaster.send_event(thread_id, {"type": "debate_message", **msg})
-            await broadcaster.send_event(thread_id, {"type": "node_complete", "agent": "analyzer", "content": f"Hoàn thành vòng {cycle_count}"})
+            await broadcaster.send_event(thread_id, {"type": "node_complete", "agent": "analyzer", "content": f"Hoàn thành vòng {cycle_count}", "model_used": debate_model_name})
             return {"debate_messages": [msg], "confidence_level": fallback_conf, "consensus_reached": fallback_conf == "high"}
 
     # ── INITIAL ANALYSIS MODE (cycle_count == 0) ─────────────────────────────

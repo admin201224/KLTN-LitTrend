@@ -556,6 +556,24 @@ main {
 .debate-msg-round { font-size: 0.68rem; color: var(--c-text-dim); background: rgba(255,255,255,0.05); padding: 2px 6px; border-radius: 10px; }
 .debate-msg-time  { font-size: 0.68rem; color: var(--c-text-faint); margin-left: auto; }
 .debate-msg-body  { color: var(--c-text-dim); line-height: 1.6; }
+
+/* Model provider tags — hiển thị trong debate bubble để minh chứng đa dạng LLM */
+.debate-model-tag {
+    font-size: 0.6rem; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.5px; padding: 2px 7px; border-radius: 8px;
+    display: inline-flex; align-items: center;
+}
+.debate-model-tag.model-openai {
+    background: rgba(16, 163, 127, 0.15);
+    color: #10a37f;
+    border: 1px solid rgba(16, 163, 127, 0.3);
+}
+.debate-model-tag.model-gemini {
+    background: rgba(66, 133, 244, 0.15);
+    color: #4285f4;
+    border: 1px solid rgba(66, 133, 244, 0.3);
+}
+
 .debate-divider {
     text-align: center; position: relative; margin: 8px 0;
     color: var(--c-text-faint); font-size: 0.72rem;

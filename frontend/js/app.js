@@ -269,11 +269,23 @@ document.addEventListener('DOMContentLoaded', () => {
             : new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit'});
 
         const agentClass = agent?.toLowerCase().replace(/\s+/g, '-') || 'unknown';
+
+        // Hiển thị tên model thực tế để Hội Đồng thấy sự đa dạng provider
+        const modelUsed = event.model_used || '';
+        let modelTag = '';
+        if (modelUsed.includes('gpt') || modelUsed.includes('openai')) {
+            modelTag = `<span class="debate-model-tag model-openai">GPT-4o</span>`;
+        } else if (modelUsed.includes('gemini')) {
+            const shortName = modelUsed.includes('flash') ? 'Gemini Flash' : 'Gemini Pro';
+            modelTag = `<span class="debate-model-tag model-gemini">${shortName}</span>`;
+        }
+
         const div = document.createElement('div');
         div.className = `debate-msg ${agentClass} debate-msg-animate`;
         div.innerHTML = `
             <div class="debate-msg-header">
                 <span class="debate-msg-agent">${agent}</span>
+                ${modelTag}
                 <span class="debate-msg-round">Round ${round || '—'}</span>
                 <span class="debate-msg-time">${timeStr}</span>
             </div>
@@ -281,6 +293,7 @@ document.addEventListener('DOMContentLoaded', () => {
         `;
         container.appendChild(div);
         container.scrollTop = container.scrollHeight;
+
     }
 
     // ────────────────────────────────────────────────────────

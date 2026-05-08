@@ -35,7 +35,7 @@ def _extract_sources_from_context(market_context: list[str]) -> list[str]:
     return sorted(sources)
 
 
-async def _stream_debate(thread_id, agent, content, round_num, storage_list):
+async def _stream_debate(thread_id, agent, content, round_num, storage_list, model_name: str = ""):
     """Helper to stream debate message and store it."""
     msg = DebateMessage(
         agent=agent,
@@ -43,6 +43,8 @@ async def _stream_debate(thread_id, agent, content, round_num, storage_list):
         timestamp=datetime.now(timezone.utc).isoformat(),
         round=round_num
     ).model_dump()
+    if model_name:
+        msg["model_used"] = model_name
     storage_list.append(msg)
     
     await broadcaster.send_event(thread_id, {
@@ -50,7 +52,8 @@ async def _stream_debate(thread_id, agent, content, round_num, storage_list):
         "agent": agent,
         "content": content,
         "round": round_num,
-        "timestamp": msg["timestamp"]
+        "timestamp": msg["timestamp"],
+        "model_used": model_name or agent.lower()
     })
 
 
@@ -75,6 +78,7 @@ async def forecaster_challenge_node(state: AnalysisState, config: RunnableConfig
     try:
         llm_params = state.get("llm_params") or {}
         frontier_llm = model_router.get_model_with_params(model_router.TASK_SYNTHESIS, llm_params)
+        frontier_model_name = model_router.get_model_name(model_router.TASK_SYNTHESIS)
         
         current_analysis = AnalysisResult(**state.get("analysis_result", {}))
         analysis_summary = (
@@ -97,12 +101,13 @@ async def forecaster_challenge_node(state: AnalysisState, config: RunnableConfig
         challenge_content = challenge_res.content
         total_tokens += getattr(challenge_res, "usage_metadata", {}).get("total_tokens", 0)
         
-        await _stream_debate(thread_id, "Forecaster", challenge_content, cycle_count, new_debate_messages)
+        await _stream_debate(thread_id, "Forecaster", challenge_content, cycle_count, new_debate_messages, frontier_model_name)
         
         await broadcaster.send_event(thread_id, {
             "type": "node_complete",
             "agent": "forecaster",
-            "content": f"Đã phản biện xong vòng {cycle_count}"
+            "content": f"Đã phản biện xong vòng {cycle_count}",
+            "model_used": frontier_model_name
         })
 
         # ── 2. Commercial Strategist (Phản bác lại Forecaster) ───────
@@ -114,14 +119,14 @@ async def forecaster_challenge_node(state: AnalysisState, config: RunnableConfig
         strat_content = strat_res.content
         total_tokens += getattr(strat_res, "usage_metadata", {}).get("total_tokens", 0)
         
-        await _stream_debate(thread_id, "Strategist", strat_content, cycle_count, new_debate_messages)
+        await _stream_debate(thread_id, "Strategist", strat_content, cycle_count, new_debate_messages, frontier_model_name)
         
-        # ── 3. Orchestrator ────────────────────────────────
+        # ── 3. Orchestrator ────────────────────────────────────────────
         synthesis_prompt = f"Bạn là Orchestrator. Hãy thông báo rằng vòng {cycle_count} chưa đạt đồng thuận và yêu cầu Analyzer vòng lặp tiếp theo."
         synthesis_res = await frontier_llm.ainvoke([HumanMessage(content=synthesis_prompt)])
         synthesis_content = synthesis_res.content
         total_tokens += getattr(synthesis_res, "usage_metadata", {}).get("total_tokens", 0)
-        await _stream_debate(thread_id, "Orchestrator", synthesis_content, cycle_count, new_debate_messages)
+        await _stream_debate(thread_id, "Orchestrator", synthesis_content, cycle_count, new_debate_messages, frontier_model_name)
 
         await run_store.append_token_count(run_id, "forecaster", total_tokens)
         
