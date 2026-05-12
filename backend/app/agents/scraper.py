@@ -33,6 +33,14 @@ async def scraper_node(state: AnalysisState, config: RunnableConfig) -> dict:
         chunks_count = ingest_result["chunks_count"]
         chunks = ingest_result["chunks"]
         
+        # 2.1 Fetch Page Metadata (Title, Cover Image)
+        metadata = await rag.fetch_page_metadata(url)
+        await broadcaster.send_event(thread_id, {
+            "type": "metadata_fetched",
+            "agent": "scraper",
+            "metadata": metadata
+        })
+
         # 3. Record token count (0 for scraper as per AC/Dev Notes)
         await run_store.append_token_count(run_id, "scraper", 0)
         
@@ -47,7 +55,8 @@ async def scraper_node(state: AnalysisState, config: RunnableConfig) -> dict:
         
         return {
             "raw_text": raw_text,
-            "chunks": chunks
+            "chunks": chunks,
+            "metadata": metadata
         }
         
     except RobotsDisallowedError as e:

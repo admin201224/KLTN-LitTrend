@@ -21,7 +21,10 @@ def check_confidence_edge(state: AnalysisState):
     # Nếu low confidence -> trigger debate vòng mới
     return "trigger_debate"
 
-def create_graph():
+from langgraph.checkpoint.sqlite import SqliteSaver
+import sqlite3
+
+def create_graph(conn: sqlite3.Connection = None):
     """
     Construct the final LangGraph workflow with Cyclic Debate pattern.
     Path: START -> scraper -> analyzer <-> forecaster_challenge
@@ -57,7 +60,7 @@ def create_graph():
     # End node
     workflow.add_edge("forecaster_finalize", END)
     
-    return workflow
-
-# Expose compiled graph without checkpointer for direct access
-graph = create_graph().compile()
+    if conn:
+        memory = SqliteSaver(conn)
+        return workflow.compile(checkpointer=memory)
+    return workflow.compile()

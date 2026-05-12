@@ -149,6 +149,8 @@ document.addEventListener('DOMContentLoaded', () => {
                   || urlInputs[0]?.value.trim();
         if (!url) { showError('Vui lòng nhập URL truyện hợp lệ.'); return; }
 
+        state.inputUrl = url;
+
         hideError();
         setRunBtnsState(true, '⏳ Đang khởi động...');
 
@@ -186,6 +188,19 @@ document.addEventListener('DOMContentLoaded', () => {
             case 'node_start':
                 setPipelineAgentState(agent, 'active');
                 appendLog(agent, content || 'Đang xử lý...');
+                break;
+
+            case 'metadata_fetched':
+                const meta = event.metadata;
+                if (meta) {
+                    const coverImg = $('ah-cover-img');
+                    const titleEl = $('ah-title');
+                    const urlEl = $('ah-url');
+                    
+                    if (coverImg && meta.cover_image) coverImg.src = meta.cover_image;
+                    if (titleEl && meta.title) titleEl.textContent = meta.title;
+                    if (urlEl) urlEl.textContent = `URL: ${state.inputUrl || '—'}`;
+                }
                 break;
 
             case 'agent_message':
@@ -325,6 +340,16 @@ document.addEventListener('DOMContentLoaded', () => {
         renderDataSources(forecast_result || {});
         renderDebateHistory(data.debate_messages || []);
 
+        // Fallback for metadata if WS event was missed or cleared
+        if (data.metadata) {
+            const coverImg = $('ah-cover-img');
+            const titleEl = $('ah-title');
+            const urlEl = $('ah-url');
+            if (coverImg && data.metadata.cover_image) coverImg.src = data.metadata.cover_image;
+            if (titleEl && data.metadata.title) titleEl.textContent = data.metadata.title;
+            if (urlEl) urlEl.textContent = `URL: ${state.inputUrl || '—'}`;
+        }
+
         // Charts (staggered) with safety
         setTimeout(() => {
             if (analysis_result?.sentiment_scores) charts.updateSentimentRadar(analysis_result.sentiment_scores);
@@ -401,6 +426,12 @@ document.addEventListener('DOMContentLoaded', () => {
         // Forecast val from base scenario revenue_potential
         const base = (forecast?.scenarios || []).find(s => s.label?.includes('Cơ') || s.label?.includes('Base'));
         safeSet('kpi-forecast-val', base?.revenue_potential || '—');
+
+        // Update Header Badges
+        const genreBadge = $('ah-genre-badge');
+        const authorBadge = $('ah-author-badge');
+        if (genreBadge) genreBadge.textContent = `Thể loại: ${analysis?.genre || '—'}`;
+        if (authorBadge) authorBadge.textContent = `Tác giả: ${analysis?.author || '—'}`;
     }
 
     // ────────────────────────────────────────────────────────
@@ -449,10 +480,20 @@ document.addEventListener('DOMContentLoaded', () => {
         const tbody = $('ip-table-body');
         if (!tbody) return;
 
+        // ── Cập nhật header bảng để có cột "Đọc" ──
+        const thead = tbody.closest('table')?.querySelector('thead tr');
+        if (thead && !thead.querySelector('.th-read')) {
+            const thRead = document.createElement('th');
+            thRead.className = 'th-read';
+            thRead.textContent = 'Đọc';
+            thead.appendChild(thRead);
+        }
+
         // Merge analyzed work with market reference data
         const analyzedWork = {
             rank: 0, title: '📌 Tác phẩm phân tích', author: '—',
-            genre: analysis?.genre || '—', score: forecast?.ip_score || 0
+            genre: analysis?.genre || '—', score: forecast?.ip_score || 0,
+            url: null  // URL đã có từ state khi người dùng nhập
         };
 
         const allWorks = [analyzedWork, ...charts.IP_LEADERBOARD_DATA].sort((a, b) => b.score - a.score);
@@ -466,20 +507,60 @@ document.addEventListener('DOMContentLoaded', () => {
             const scenario = (forecast?.scenarios || []).find(s => s.label?.includes('Cơ') || s.label?.includes('Base'));
             const potential = w.rank === 0 ? (scenario?.revenue_potential || '—') : '—';
 
+            // ── Thể loại: nếu là tác phẩm đang phân tích → cho phép chỉnh sửa ──
+            const GENRE_OPTIONS = ['Tiên Hiệp', 'Hệ Thống', 'Xuyên Không', 'Huyễn Huyền', 'Ngôn Tình', 'Trọng Sinh', 'Kinh Dị', 'Đô Thị', 'Khoa Huyễn', 'Mạt Thế', 'Kiếm Hiệp', 'Lịch Sử', 'Khác'];
+            let genreCell;
+            if (w.rank === 0) {
+                // Inline dropdown để user sửa thể loại nếu AI đoán sai
+                const opts = GENRE_OPTIONS.map(g =>
+                    `<option value="${g}" ${g === w.genre ? 'selected' : ''}>${g}</option>`
+                ).join('');
+                genreCell = `
+                    <span class="genre-edit-wrap">
+                        <select class="genre-select" id="genre-override-select" title="Sửa thể loại nếu AI đoán sai">
+                            <option value="${w.genre}" selected>${w.genre}</option>
+                            ${GENRE_OPTIONS.filter(g => g !== w.genre).map(g => `<option value="${g}">${g}</option>`).join('')}
+                        </select>
+                        <span class="genre-edit-icon" title="AI có thể đoán sai thể loại">✏️</span>
+                    </span>`;
+            } else {
+                genreCell = `<span class="badge-label">${w.genre}</span>`;
+            }
+
+            // ── Cột "Đọc": link đến trang truyện ──
+            const readLink = w.url
+                ? `<a href="${w.url}" target="_blank" rel="noopener" class="ip-read-btn" title="Đọc tại TruyenFull">📖 Xem</a>`
+                : `<span class="ip-read-na" title="Nhập URL để phân tích">—</span>`;
+
             const tr = document.createElement('tr');
+            tr.className = w.rank === 0 ? 'ip-row-analyzed' : 'ip-row-ref';
             tr.innerHTML = `
                 <td><span class="ip-rank ${rankClass}">${rankLabel}</span></td>
-                <td style="font-weight:600;max-width:200px">${w.title}</td>
-                <td><span class="badge-label">${w.genre}</span></td>
+                <td class="ip-title-cell">${w.title}</td>
+                <td>${genreCell}</td>
                 <td><span class="ip-score-val">${w.score.toFixed(1)}</span></td>
-                <td style="color:var(--c-text-dim);font-size:0.78rem;max-width:160px">${potential}</td>
+                <td class="ip-potential-cell">${potential}</td>
                 <td class="ip-bar-cell">
                     <div class="ip-bar-bg"><div class="ip-bar-fill" style="width:${pct}%"></div></div>
                 </td>
+                <td>${readLink}</td>
             `;
-            if (w.rank === 0) tr.style.background = 'rgba(0,212,255,0.04)';
+
             tbody.appendChild(tr);
         });
+
+        // ── Listener: khi user đổi thể loại → cập nhật chart genre timeline ──
+        const genreSelect = $('genre-override-select');
+        if (genreSelect) {
+            genreSelect.addEventListener('change', (e) => {
+                const newGenre = e.target.value;
+                // Cập nhật chart Xu hướng Thể loại theo thể loại mới
+                charts.updateGenreTimeline(newGenre);
+                // Visual feedback
+                genreSelect.style.borderColor = 'var(--c-green)';
+                setTimeout(() => { genreSelect.style.borderColor = ''; }, 1500);
+            });
+        }
     }
 
     // ────────────────────────────────────────────────────────
@@ -496,45 +577,50 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
-        // Sample works with cover images and data
+        // Sample works with real cover images (using known CDN links for authenticity)
         const sampleWorks = [
             {
                 id: '001',
                 title: 'Đấu Phá Thương Khung',
                 author: 'Thiên Tàm Thổ Nhân',
                 genre: 'Tiên Hiệp',
-                cover: '/images/cover_001.svg',
+                cover: 'https://static.cdnno.com/poster/dau-pha-thuong-khung/300.jpg?1585205710',
                 ipScore: 9.1,
-                status: '🔥 Blockbuster'
+                status: '🔥 Blockbuster',
+                url: 'https://truyenfull.vision/dau-pha-thuong-khung/'
             },
             {
                 id: '002',
-                title: 'Ưu tiên của Luyến',
-                author: 'Tiếu Mạo',
-                genre: 'Lãng mạn',
-                cover: '/images/cover_002.svg',
-                ipScore: 7.9,
-                status: '⭐ Top Tier'
+                title: 'Võ Luyện Đỉnh Phong',
+                author: 'Mạc Mặc',
+                genre: 'Huyền Huyễn',
+                cover: 'https://static.cdnno.com/poster/vo-luyen-dinh-phong/300.jpg',
+                ipScore: 8.4,
+                status: '⭐ Top Tier',
+                url: 'https://truyenfull.vision/vo-luyen-dinh-phong/'
             },
             {
                 id: '003',
-                title: 'Hệ Thống Thương Mại',
+                title: 'Hệ Thống Thương Mại Vạn Giới',
                 author: 'Ngô Tịnh Viên',
-                genre: 'Kinh tế',
-                cover: '/images/cover_003.svg',
-                ipScore: 6.5,
-                status: '💡 Potential'
+                genre: 'Hệ Thống',
+                cover: 'https://static.cdnno.com/poster/he-thong-thuong-mai-van-gioi/300.jpg',
+                ipScore: 7.2,
+                status: '💡 Potential',
+                url: 'https://truyenfull.vision/he-thong-thuong-mai-van-gioi/'
             }
         ];
 
-        // Use first 3 sample works for demo
+        // Use first 3 sample works for demo — clicking card triggers analysis
         sampleWorks.slice(0, 3).forEach((work, i) => {
             const card  = document.createElement('div');
-            card.className = 'sw-card-enhanced';
+            card.className = 'sw-card-enhanced sw-card-clickable';
+            card.title = `Bấm để phân tích: ${work.title}`;
             card.innerHTML = `
                 <div class="sw-cover">
                     <img src="${work.cover}" alt="${work.title}" style="width:100%; height:100%; object-fit:cover; border-radius:8px;"/>
                     <div class="sw-overlay">${work.status}</div>
+                    <div class="sw-click-hint">🔍 Phân tích ngay</div>
                 </div>
                 <div class="sw-content">
                     <div class="sw-title">${work.title}</div>
@@ -544,8 +630,16 @@ document.addEventListener('DOMContentLoaded', () => {
                         <span class="score-label">IP Score:</span>
                         <span class="score-value">${work.ipScore}/10</span>
                     </div>
+                    <div class="sw-url-label">📎 ${work.url.replace('https://', '')}</div>
                 </div>
             `;
+            // Click → pre-fill URL and run analysis
+            card.addEventListener('click', () => {
+                if (state.analysisComplete) resetFullUI();
+                urlInputs.forEach(inp => { inp.value = work.url; });
+                switchView('analysis');
+                setTimeout(() => handleRunClick(), 200);
+            });
             grid.appendChild(card);
         });
     }

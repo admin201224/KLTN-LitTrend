@@ -29,15 +29,15 @@ const GENRE_GROWTH = {
     'Xuyên Không': +8, 'Lịch Sử': -18, 'Tiên Hiệp': -25, 'Kiếm Hiệp': -38,
 };
 
-// IP Leaderboard data (market reference)
+// IP Leaderboard data (market reference) — URL để tham khảo truyện
 export const IP_LEADERBOARD_DATA = [
-    { rank: 1,  title: 'Phàm Nhân Tu Tiên 2: Bất Diệt',    author: 'Vong Ngữ',     genre: 'Tiên Hiệp', score: 9.2 },
-    { rank: 2,  title: 'Khoa Huyễn: AI Chiến Tranh',         author: 'Lưu Từ Hàn',  genre: 'Khoa Huyễn', score: 8.7 },
-    { rank: 3,  title: 'Hệ Thống Tu Luyện Vạn Giới',         author: 'Đại Mộng Tiên', genre: 'Hệ Thống', score: 8.5 },
-    { rank: 4,  title: 'Ta Là Đại Đế Xuyên Không',           author: 'Mặc Thiên Cờ', genre: 'Xuyên Không', score: 8.3 },
-    { rank: 5,  title: 'Cứu Thiên Huyễn Đế',                 author: 'Nhị Cân',      genre: 'Huyễn Huyền', score: 8.1 },
-    { rank: 6,  title: 'Solo Leveling: Việt Nam',             author: 'Wind Eternal', genre: 'Hệ Thống', score: 8.0 },
-    { rank: 7,  title: 'Trọng Sinh Chi Thiên Tài Y Nữ',      author: 'Lan Hương',    genre: 'Trọng Sinh', score: 7.8 },
+    { rank: 1,  title: 'Phàm Nhân Tu Tiên 2: Bất Diệt',    author: 'Vong Ngữ',      genre: 'Tiên Hiệp',   score: 9.2, url: 'https://truyenfull.vision/pham-nhan-tu-tien/' },
+    { rank: 2,  title: 'Khoa Huyễn: AI Chiến Tranh',         author: 'Lưu Từ Hàn',   genre: 'Khoa Huyễn',  score: 8.7, url: 'https://truyenfull.vision/khoa-huyen-ai-chien-tranh/' },
+    { rank: 3,  title: 'Hệ Thống Tu Luyện Vạn Giới',         author: 'Đại Mộng Tiên', genre: 'Hệ Thống',    score: 8.5, url: 'https://truyenfull.vision/he-thong-tu-luyen-van-gioi/' },
+    { rank: 4,  title: 'Ta Là Đại Đế Xuyên Không',           author: 'Mặc Thiên Cờ',  genre: 'Xuyên Không', score: 8.3, url: 'https://truyenfull.vision/ta-la-dai-de-xuyen-khong/' },
+    { rank: 5,  title: 'Cứu Thiên Huyễn Đế',                 author: 'Nhị Cân',       genre: 'Huyễn Huyền', score: 8.1, url: 'https://truyenfull.vision/cuu-thien-huyen-de/' },
+    { rank: 6,  title: 'Solo Leveling: Việt Nam',             author: 'Wind Eternal',  genre: 'Hệ Thống',    score: 8.0, url: 'https://truyenfull.vision/solo-leveling/' },
+    { rank: 7,  title: 'Trọng Sinh Chi Thiên Tài Y Nữ',      author: 'Lan Hương',     genre: 'Trọng Sinh',  score: 7.8, url: 'https://truyenfull.vision/trong-sinh-chi-thien-tai-y-nu/' },
 ];
 
 const instances = {

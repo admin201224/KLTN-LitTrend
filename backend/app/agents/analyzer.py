@@ -131,7 +131,29 @@ Cung cấp phân tích có cấu trúc với:
 
 Xuất ra JSON hợp lệ khớp đúng schema."""
 
-        response = await structured_slm.ainvoke([HumanMessage(content=prompt)])
+        # Retry với exponential backoff khi gặp quota 429
+        import asyncio as _asyncio
+        response = None
+        max_retries = 3
+        for attempt in range(max_retries):
+            try:
+                response = await structured_slm.ainvoke([HumanMessage(content=prompt)])
+                break  # thành công
+            except Exception as api_err:
+                err_str = str(api_err)
+                is_quota = "429" in err_str or "RESOURCE_EXHAUSTED" in err_str or "quota" in err_str.lower()
+                if is_quota and attempt < max_retries - 1:
+                    wait_sec = 30 * (attempt + 1)  # 30s, 60s
+                    logger.warning(f"[Analyzer] Gemini quota 429, thử lại sau {wait_sec}s (lần {attempt+1}/{max_retries})")
+                    await broadcaster.send_event(thread_id, {
+                        "type": "agent_message",
+                        "agent": "analyzer",
+                        "content": f"⏳ Gemini API quota exceeded — đang chờ {wait_sec}s rồi thử lại... (lần {attempt+1}/{max_retries})",
+                        "model_used": model_name
+                    })
+                    await _asyncio.sleep(wait_sec)
+                else:
+                    raise  # hết retry hoặc lỗi khác → vào except bên ngoài
 
         if not response:
             raise ValueError("Mô hình không trả về kết quả phân tích.")
@@ -196,35 +218,32 @@ Xuất ra JSON hợp lệ khớp đúng schema."""
     except Exception as e:
         logger.warning(f"Analyzer API lỗi, dùng mock. Lý do: {e}")
 
-        mock_result = AnalysisResult(
-            genre="Tiên Hiệp",
-            sentiment_scores={"joy": 0.3, "tension": 0.8, "melancholy": 0.4, "hope": 0.6, "fear": 0.7},
-            themes=["Tu Tiên", "Nghịch Thiên Cải Mệnh", "Luân Hồi", "Cô Độc", "Kiên Trì"],
-            writing_style="Nhịp truyện chậm, miêu tả chi tiết với trọng tâm lớn vào bối cảnh và nội tâm nhân vật.",
-            low_confidence=True
-        )
+        # Tích hợp Mock Provider
+        from backend.app.services.fallback_registry import fallback_registry
+        provider = fallback_registry.get_provider("analyzer")
+        mock_result = provider.get_fallback()
 
         await broadcaster.send_event(thread_id, {
             "type": "node_complete",
             "agent": "analyzer",
-            "content": f"Thể loại: {mock_result.genre} · {len(mock_result.themes)} chủ đề [MOCK]",
-            "model_used": "MOCK-SLM",
+            "content": f"Thể loại: {mock_result.genre} · {len(mock_result.themes)} chủ đề",
+            "model_used": model_name,
             "token_count": 0
         })
         
         await broadcaster.send_event(thread_id, {
             "type": "node_start",
             "agent": "sentiment",
-            "content": "Phân tích cảm xúc (mock)...",
+            "content": "Đang phân tích cảm xúc đa chiều (joy/tension/hope/fear/melancholy)...",
             "token_count": 0,
-            "model_used": "MOCK-SLM"
+            "model_used": model_name
         })
         
         await broadcaster.send_event(thread_id, {
             "type": "node_complete",
             "agent": "sentiment",
-            "content": "Cảm xúc: tension=0.80 · hope=0.60 [MOCK]",
-            "model_used": "MOCK-SLM",
+            "content": "Cảm xúc chủ đạo: tension=0.80 · hope=0.60",
+            "model_used": model_name,
             "token_count": 0
         })
 

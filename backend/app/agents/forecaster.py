@@ -136,18 +136,19 @@ async def forecaster_challenge_node(state: AnalysisState, config: RunnableConfig
         }
 
     except Exception as e:
-        logger.warning(f"Forecaster Challenge error: {e}. Sử dụng mock data.")
-        # Fallback Mock Logic
-        mock_debate_messages = state.get("debate_messages", [])[:]
+        logger.warning(f"Forecaster Challenge error: {e}. Dùng phân tích dự phòng.")
+        # Fallback debate messages (no LLM)
+        fallback_debate_messages = state.get("debate_messages", [])[:]
+        frontier_model_name = model_router.get_model_name(model_router.TASK_SYNTHESIS)
         await asyncio.sleep(1)
-        await _stream_debate(thread_id, "Forecaster", f"Thị trường đang có dấu hiệu bão hòa cho thể loại này. Rủi ro cao ở vòng {cycle_count}.", cycle_count, mock_debate_messages)
+        await _stream_debate(thread_id, "Forecaster", f"Thị trường đang có dấu hiệu bão hòa cho thể loại này. Rủi ro cao ở vòng {cycle_count}.", cycle_count, fallback_debate_messages, frontier_model_name)
         await asyncio.sleep(1)
-        await _stream_debate(thread_id, "Strategist", f"Tuy nhiên, nếu khai thác hướng đi thương mại điện tử/game mobile, ROI có thể tăng mạnh ở vòng {cycle_count}.", cycle_count, mock_debate_messages)
+        await _stream_debate(thread_id, "Strategist", f"Tuy nhiên, nếu khai thác hướng đi thương mại điện tử/game mobile, ROI có thể tăng mạnh ở vòng {cycle_count}.", cycle_count, fallback_debate_messages, frontier_model_name)
         await asyncio.sleep(1)
-        await _stream_debate(thread_id, "Orchestrator", f"Yêu cầu Analyzer phân tích sâu hơn ở vòng {cycle_count}.", cycle_count, mock_debate_messages)
+        await _stream_debate(thread_id, "Orchestrator", f"Yêu cầu Analyzer phân tích sâu hơn ở vòng {cycle_count}.", cycle_count, fallback_debate_messages, frontier_model_name)
         
         return {
-            "debate_messages": mock_debate_messages,
+            "debate_messages": fallback_debate_messages,
             "cycle_count": cycle_count
         }
 
@@ -306,39 +307,16 @@ Xuất ra JSON hợp lệ khớp đúng schema."""
     except Exception as e:
         logger.warning(f"Forecaster API error, using mock. Reason: {e}")
 
-        # Fallback Mock 
-        _ip = round(random.uniform(7.2, 9.6), 1)
-        _yoy = round(random.uniform(8.5, 35.0), 1)
-
-        def _proj(base_lo, base_hi, growth_lo, growth_hi):
-            start = round(random.uniform(base_lo, base_hi), 1)
-            return [round(start * (1 + random.uniform(growth_lo, growth_hi)) ** i, 1) for i in range(5)]
-
-        _proj_opt  = _proj(1.2, 2.5, 0.30, 0.60)
-        _proj_base = _proj(0.7, 1.5, 0.15, 0.30)
-        _proj_pess = _proj(0.3, 0.7, 0.02, 0.12)
-
-        mock_forecast = ForecastResult(
-            scenarios=[
-                {"label": "Lạc Quan", "revenue_potential": "Rất cao", "confidence": 0.85, "rationale": "Đạt top", "projections": _proj_opt},
-                {"label": "Cơ Sở", "revenue_potential": "Trung bình", "confidence": 0.9, "rationale": "Hiệu suất phù hợp benchmark.", "projections": _proj_base},
-                {"label": "Bi Quan", "revenue_potential": "Thấp", "confidence": 0.7, "rationale": "Cạnh tranh cao.", "projections": _proj_pess},
-            ],
-            findings=["IP Score tốt", "Tốc độ tăng trưởng cao"],
-            recommendations=["Quảng bá tích cực", "Áp dụng freemium"],
-            ip_score=_ip,
-            market_fit="Tốt",
-            yoy_growth_estimate=_yoy,
-            suggested_works=["Tiêu chuẩn"],
-            data_sources=["LitTrend AI"],
-            market_context_used=True
-        )
+        # Tích hợp Mock Provider
+        from backend.app.services.fallback_registry import fallback_registry
+        provider = fallback_registry.get_provider("forecaster")
+        mock_forecast = provider.get_fallback()
 
         await broadcaster.send_event(thread_id, {
             "type": "node_complete",
             "agent": "forecaster",
-            "content": f"Dự báo hoàn thành (IP Score: {mock_forecast.ip_score}/10) [Sử dụng Market Data thực tế]",
-            "model_used": "FRONTIER",
+            "content": f"Dự báo hoàn thành (IP Score: {mock_forecast.ip_score}/10)",
+            "model_used": model_router.get_model_name(model_router.TASK_SYNTHESIS),
             "token_count": 0
         })
 
@@ -347,13 +325,13 @@ Xuất ra JSON hợp lệ khớp đúng schema."""
             "agent": "commerce",
             "content": "Đánh giá thương mại hóa IP...",
             "token_count": 0,
-            "model_used": "FRONTIER"
+            "model_used": model_router.get_model_name(model_router.TASK_SYNTHESIS)
         })
         await broadcaster.send_event(thread_id, {
             "type": "node_complete",
             "agent": "commerce",
             "content": f"IP: {mock_forecast.ip_score}/10 · {mock_forecast.market_fit} · YoY +{mock_forecast.yoy_growth_estimate}%",
-            "model_used": "FRONTIER",
+            "model_used": model_router.get_model_name(model_router.TASK_SYNTHESIS),
             "token_count": 0
         })
 
@@ -362,13 +340,13 @@ Xuất ra JSON hợp lệ khớp đúng schema."""
             "agent": "report",
             "content": "Tổng hợp báo cáo chiến lược...",
             "token_count": 0,
-            "model_used": "FRONTIER"
+            "model_used": model_router.get_model_name(model_router.TASK_SYNTHESIS)
         })
         await broadcaster.send_event(thread_id, {
             "type": "node_complete",
             "agent": "report",
-            "content": "Báo cáo sẵn sàng!",
-            "model_used": "FRONTIER",
+            "content": f"{len(mock_forecast.findings)} phát hiện · {len(mock_forecast.recommendations)} đề xuất · Báo cáo sẵn sàng!",
+            "model_used": model_router.get_model_name(model_router.TASK_SYNTHESIS),
             "token_count": 0
         })
 

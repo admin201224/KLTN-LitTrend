@@ -24,6 +24,9 @@ async def lifespan(app: FastAPI):
     settings = get_settings()
     observability.init_tracing()
     await run_store.init_db()
+    
+    from backend.app.db.sqlite_manager import init_db as init_sqlite_db
+    init_sqlite_db()
 
     # ── Bước 1: Dọn dẹp Qdrant collections cũ (trước khi Qdrant load hết)
     try:

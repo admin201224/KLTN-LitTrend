@@ -65,7 +65,8 @@ async def run_pipeline(thread_id: str, run_id: str, url: str, llm_params: dict):
             "debate_messages": final_state.get("debate_messages"),
             "cycle_count": final_state.get("cycle_count", 0),
             "run_id": run_id,
-            "sources_processed": len(final_state.get("chunks", []))
+            "sources_processed": len(final_state.get("chunks", [])),
+            "metadata": final_state.get("metadata")
         }
 
         # Emit completion event

@@ -45,3 +45,6 @@ class AnalysisState(TypedDict, total=False):
     
     # Parameters used for LLM calls (e.g., temperature).
     llm_params: dict[str, Any] | None 
+
+    # Page metadata (title, cover_image, etc.)
+    metadata: dict[str, Any] | None

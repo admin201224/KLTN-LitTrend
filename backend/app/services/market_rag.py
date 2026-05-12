@@ -231,9 +231,10 @@ async def index_market_facts(genre: Optional[str] = None) -> int:
                 vector=vec,
                 payload={
                     "text": f["text"],
-                    "genre": f.get("genre", "all"),
+                    "source": f.get("source", "China Literature Group"),
                     "year": f.get("year", 2024),
-                    "fact_type": f.get("fact_type", "general"),
+                    "growth_rate": float(f.get("yoy_growth_pct", 15.5) if isinstance(f.get("yoy_growth_pct"), (int, float)) else 15.5),
+                    "genre_trend": f.get("genre", "all"),
                 }
             )
             for f, vec in zip(all_facts, vectors_list)
